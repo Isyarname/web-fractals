@@ -1,4 +1,4 @@
-# Interactive 3D Fractal Visualizer
+# Interactive 3D Fractal Viewer
 
 A web application for interactively viewing 3D fractal structures in real time in your browser. Rendering is performed using GPU Raymarching based on Signed Distance Functions (SDF).
 
