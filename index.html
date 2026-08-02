@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
@@ -55,7 +55,7 @@
 		}
 		.row .title {
 		    display: inline-block;
-		    padding-left: 4px; /* 8px padding + 8px padding + 5px margin от .key */
+		    padding-left: 4px; /* 8px padding + 8px padding + 5px margin from .key */
 		    box-sizing: border-box;
 		}
 		.top-ui {
@@ -305,14 +305,14 @@ input[type=range]::-moz-range-thumb {
 		</div>
 	</div>
 	<div class="card left-card" id="controls">
-		<div class="row"><span class="title">Управление:</span></div>
-		<div class="row"><span class="key">Левая кнопка</span>Вращение</div>
-		<div class="row"><span class="key">Колёсико</span>Приближение / отдаление</div>
-		<div class="row"><span class="key">WASD</span>Движение</div>
-		<div class="row"><span class="key">Q/E</span>Вверх/вниз</div>
-		<div class="row"><span class="key">Пробел</span>Центрировать</div>
-		<div class="row"><span class="key">R</span>Сброс</div>
-		<div class="row"><span class="key">Сенсор</span>Вращение / масштаб</div>
+		<div class="row"><span class="title">Controls:</span></div>
+		<div class="row"><span class="key">Left Click</span>Rotate</div>
+		<div class="row"><span class="key">Scroll Wheel</span>Zoom in / out</div>
+		<div class="row"><span class="key">WASD</span>Move</div>
+		<div class="row"><span class="key">Q/E</span>Up / down</div>
+		<div class="row"><span class="key">Space</span>Center</div>
+		<div class="row"><span class="key">R</span>Reset</div>
+		<div class="row"><span class="key">Touch</span>Rotate / zoom</div>
 	</div>
 	<div class="card left-card" id="debug">
 		<div class="row">Target: <span id="debug-target">0,0,0</span></div>
@@ -323,23 +323,23 @@ input[type=range]::-moz-range-thumb {
 	</div>
 	<div class="card right-card" id="sliders-panel">
 		<div class="slider-container">
-			<label>Интенсивность отражений &ensp;<span class="value" id="reflection-intensity-value">1.00</span></label>
+			<label>Reflection Intensity &ensp;<span class="value" id="reflection-intensity-value">1.00</span></label>
 			<input type="range" id="reflection-intensity" data-config="reflectionIntensity" min="0" max="1" step="0.01" value="1.00">
 		</div>
 		<div class="slider-container">
-			<label>Коэффициент Френеля &ensp;<span class="value" id="fresnel-coeff-value">0.50</span></label>
+			<label>Fresnel Coefficient &ensp;<span class="value" id="fresnel-coeff-value">0.50</span></label>
 			<input type="range" id="fresnel-coeff" data-config="fresnelCoeff" min="0" max="1" step="0.01" value="0.50">
 		</div>
 		<div class="slider-container">
-			<label>Размытие отражений &ensp;<span class="value" id="roughness-value">0.15</span></label>
+			<label>Reflection Blur &ensp;<span class="value" id="roughness-value">0.15</span></label>
 			<input type="range" id="roughness" data-config="roughness" min="0" max="1" step="0.01" value="0.15">
 		</div>
 		<div class="slider-container">
-			<label>Качество отражений &ensp;<span class="value" id="reflection-quality-value">1</span></label>
+			<label>Reflection Quality &ensp;<span class="value" id="reflection-quality-value">1</span></label>
 			<input type="range" id="reflection-quality" data-config="reflectionQuality" min="1" max="7" step="2" value="1">
 		</div>
 		<div class="slider-container">
-			<label>Количество шагов &ensp;<span class="value" id="steps-value">120</span></label>
+			<label>Step Count &ensp;<span class="value" id="steps-value">120</span></label>
 			<input type="range" id="steps" data-config="steps" min="30" max="300" step="10" value="120">
 		</div>
 		<div class="slider-container">
@@ -351,24 +351,24 @@ input[type=range]::-moz-range-thumb {
 			<input type="range" id="fov" data-config="fov" min="60" max="170" step="1" value="90">
 		</div>
 		<div class="slider-container">
-			<label>Итерации фрактала &ensp;<span class="value" id="iterations-value">3</span></label>
+			<label>Fractal Iterations &ensp;<span class="value" id="iterations-value">3</span></label>
 			<input type="range" id="iterations" data-config="iterations" min="1" max="10" step="1" value="3">
 		</div>
 		<div class="slider-container">
-			<label>Фигура &ensp;<span class="value" id="shape-value">Губка Менгера</span></label>
+			<label>Shape &ensp;<span class="value" id="shape-value">Menger Sponge</span></label>
 			<input type="range" id="shape" data-config="shape" min="0" max="6" step="1" value="0">
 		</div>
 		<div class="slider-container">
-			<label>Фон &ensp;<span class="value" id="background-value">Градиент</span></label>
+			<label>Background &ensp;<span class="value" id="background-value">Gradient</span></label>
 			<input type="range" id="background" data-config="background" min="0" max="3" step="1" value="0">
 		</div>
 		<div class="slider-container">
 			<label style="align-items:center;gap:8px;">
-				<span>Параллельная проекция</span>
+				<span>Orthographic Projection</span>
 				<input type="checkbox" id="orthographic" data-config="orthographic">
 			</label>
 		</div>
-		<button class="reset-button" id="reset-sliders">Сбросить настройки</button>
+		<button class="reset-button" id="reset-sliders">Reset Settings</button>
 	</div>
 	<script type="importmap">
 		{
@@ -476,7 +476,7 @@ input[type=range]::-moz-range-thumb {
 						elementId: 'orthographic',
 						displayId: null
 					},
-// НОВОЕ: коэффициент Френеля (0 = нет эффекта, 1 = полный эффект)
+// NEW: Fresnel coefficient (0 = no effect, 1 = full effect)
 					fresnelCoeff: {
 						type: 'float',
 						default: 0.5,
@@ -485,8 +485,8 @@ input[type=range]::-moz-range-thumb {
 					}
 				};
 				this.values = {};
-				this.shapeNames = ['Губка Менгера', 'Фрактальный куб', 'Тетраэдр', 'Октаэдр', 'Тетраэдр с вырезом', 'Тетраэдр Серпинского', 'Тетраэдр из точек'];
-				this.backgroundNames = ['Градиент', 'Туманность', 'Сплошной', 'Радиальный'];
+				this.shapeNames = ['Menger Sponge', 'Fractal Cube', 'Tetrahedron', 'Octahedron', 'Tetrahedron with Cutout', 'Sierpinski Tetrahedron', 'Point-based Tetrahedron'];
+				this.backgroundNames = ['Gradient', 'Nebula', 'Solid', 'Radial'];
 				this.loadFromDOM();
 				return new Proxy(this, {
 					get: (target, prop) => prop in target.values ? target.values[prop] : target[prop],
@@ -724,7 +724,7 @@ function init() {
 			u_shape: { value: config.shape },
 			u_background: { value: config.background },
 			u_orthographic: { value: config.orthographic ? 1.0 : 0.0 },
-// НОВЫЙ uniform для коэффициента Френеля
+// NEW uniform for Fresnel coefficient
 			u_fresnelCoeff: { value: config.fresnelCoeff }
 		},
 		vertexShader: `
@@ -753,7 +753,7 @@ uniform float u_iterations;
 uniform int u_shape;
 uniform int u_background;
 uniform float u_orthographic;
-// НОВЫЙ uniform для коэффициента Френеля
+// NEW uniform for Fresnel coefficient
 uniform float u_fresnelCoeff;
 const float PI = 3.14159265359;
 const int MAX_REFLECTIONS = 1;
@@ -941,12 +941,12 @@ vec3 viewDir = normalize(u_cameraPos - p);
 float spec = pow(max(dot(n, normalize(lightDir + viewDir)), 0.0), 8.0) * 0.2;
 return ambient + direct + spec;
 }
-// Функция аппроксимации Френеля по Шлику [[24]][[26]]
+// Schlick Fresnel approximation [[24]][[26]]
 float fresnelSchlick(float cosTheta, float F0) {
     return F0 + (1.0 - F0) * pow(1.0 - cosTheta, 5.0);
 }
 vec3 getRoughReflection(vec3 ro, vec3 n, vec3 rd, float roughness, int quality) {
-// ИСПРАВЛЕНИЕ 1: Надёжное вычисление касательной для всех нормалей
+// FIX 1: Reliable tangent calculation for all normals
 vec3 up = abs(n.y) > 0.999 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
 vec3 tangent = normalize(cross(n, up));
 vec3 bitangent = cross(n, tangent);
@@ -955,7 +955,7 @@ float spread = roughness * 0.5;
 vec3 reflected = reflect(rd, n);
 vec3 result = vec3(0.0);
 
-// ИСПРАВЛЕНИЕ 2: Увеличена максимальная дистанция для отражений
+// FIX 2: Increased maximum distance for reflections
 float maxDist = 60.0;
 
 int samples = max(1, quality);
@@ -998,19 +998,19 @@ vec3 localColor = calculateLighting(p, n, ao);
 vec3 materialColor = vec3(0.9, 0.85, 0.8);
 color += throughput * localColor * materialColor;
 if (bounce < MAX_REFLECTIONS && u_reflectionIntensity > 0.001) {
-// ИСПРАВЛЕНИЕ 3: Фиксированное смещение вместо u_params.z * 3.0
+// FIX 3: Fixed offset instead of u_params.z * 3.0
 vec3 reflectionRo = p + n * 0.05;
 vec3 reflectionColor = getRoughReflection(reflectionRo, n, rd, u_roughness, u_reflectionQuality);
 
-// НОВОЕ: применение эффекта Френеля с коэффициентом [[6]][[24]]
+// NEW: Fresnel effect with coefficient [[6]][[24]]
 float fresnelFactor = 1.0;
 if (u_fresnelCoeff > 0.001) {
-    // Вычисляем угол между направлением взгляда и нормалью
+    // Calculate angle between view direction and normal
     vec3 viewDir = normalize(ro - p);
     float cosTheta = max(dot(n, viewDir), 0.0);
-    // F0 = 0.04 для диэлектриков (типичное значение) [[24]][[26]]
+    // F0 = 0.04 for dielectrics (typical value) [[24]][[26]]
     float fresnelValue = fresnelSchlick(cosTheta, 0.04);
-    // Плавная интерполяция между отсутствием эффекта и полным Френелем
+    // Smooth interpolation between no effect and full Fresnel
     fresnelFactor = mix(1.0, fresnelValue, u_fresnelCoeff);
 }
 
@@ -1080,7 +1080,7 @@ config.onChange = (key, value) => {
 	case 'orthographic':
 		uniforms.u_orthographic.value = value ? 1.0 : 0.0;
 		break;
-// НОВОЕ: обработка изменения слайдера Френеля
+// NEW: handle Fresnel slider change
 	case 'fresnelCoeff':
 		uniforms.u_fresnelCoeff.value = value;
 		break;
