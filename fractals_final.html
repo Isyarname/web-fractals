@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+	<title>GPU Raymarching</title>
+	<style>
+		body {
+			margin: 0;
+			overflow: hidden;
+			font-family: 'Segoe UI', sans-serif;
+			color: white;
+			touch-action: none;
+		}
+		.card {
+			font-family: monospace;
+			font-size: 10px;
+			border-radius: 10px;
+			background: rgba(5, 5, 5, 0.35);
+			backdrop-filter: blur(8px);
+			box-shadow: 0 0px 8px rgba(0, 0, 0, 0.3);
+			margin: 10px;
+			padding: 10px;
+			display: flex;
+			flex-direction: column;
+			gap: 8px;
+			pointer-events: none;
+			user-select: none;
+		}
+		.left-card,
+		.right-card {
+			transition: transform 0.35s ease;
+		}
+		.left-card {
+			transform: translateX(-110%);
+		}
+		.right-card {
+			transform: translateX(110%);
+		}
+		.card.visible {
+			transform: translateX(0);
+		}
+		.row {
+			display: flex;
+			width: 100%;
+			align-items: center;
+			gap: 10px;
+		}
+		.key {
+			display: inline-block;
+			background: rgba(0, 0, 0, 0.25);
+			padding: 5px 8px;
+			margin-right: 5px;
+			border-radius: 5px;
+		}
+		.row .title {
+		    display: inline-block;
+		    padding-left: 4px; /* 8px padding + 8px padding + 5px margin от .key */
+		    box-sizing: border-box;
+		}
+		.top-ui {
+			position: absolute;
+			top: 0;
+			right: 0;
+			display: flex;
+			align-items: center;
+			z-index: 200;
+			pointer-events: none;
+			user-select: none;
+		}
+		.top-ui .card {
+			position: relative;
+			height: 44px;
+			display: flex;
+			align-items: center;
+		}
+		#stats {
+		    font-size: 14px;
+		    padding: 14px 20px;
+		    z-index: 100;
+		    white-space: nowrap;
+		    display: flex;
+		    align-items: center;
+		    height: 44px;
+		    box-sizing: border-box;
+		    margin-left: 0;
+		}
+		#controls {
+			position: absolute;
+			bottom: 0px;
+			left: 0px;
+			pointer-events: none;
+			will-change: transform;
+		}
+		#debug {
+			position: absolute;
+			top: 0px;
+			left: 0px;
+			padding: 10px 12px;
+			will-change: transform;
+		}
+		#menu-toggle {
+			font-size: 24px;
+			width: 44px;
+			height: 44px;
+			border-radius: 50%;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			cursor: pointer;
+			pointer-events: auto;
+			-webkit-tap-highlight-color: transparent;
+			z-index: 200;
+			backdrop-filter: blur(8px);
+			border: none;
+			padding: 0;
+			line-height: 1;
+		}
+		#menu-toggle:hover {
+			background: rgba(74, 74, 74, 0.15);
+		}
+		#menu-toggle:active {
+			transition: transform 0.05s ease;
+			transform: scale(0.85);
+		}
+		#sliders-panel {
+			position: absolute;
+			bottom: 0px;
+			right: 0px;
+			font-size: 12px;
+			gap: 0;
+			max-height: calc(100vh - 70px);
+			overflow-y: auto;
+			z-index: 100;
+			pointer-events: auto;
+			-webkit-overflow-scrolling: touch;
+			will-change: transform;
+		}
+		.slider-container {
+			margin-bottom: 6px;
+			background: rgba(0, 0, 0, 0);
+			padding: 4px 8px;
+			border-radius: 8px;
+		}
+		.slider-container label {
+			display: flex;
+			justify-content: space-between;
+			margin-bottom: 4px;
+			align-items: center;
+		}
+.slider-container input[type="checkbox"] {
+	-webkit-appearance: none;
+	appearance: none;
+	width: 18px;
+	height: 18px;
+	border: none;
+	border-radius: 4px;
+	background: rgba(0, 0, 0, 0.2);
+	cursor: pointer;
+	margin: 0;
+	position: relative;
+	transition: all 0.2s ease;
+	flex-shrink: 0;
+}
+.slider-container input[type="checkbox"]:hover {
+	box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+}
+.slider-container input[type="checkbox"]:checked::after {
+	content: '';
+	position: absolute;
+	left: 6px;
+	top: 2px;
+	width: 5px;
+	height: 10px;
+	border: solid white;
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
+}
+.slider-container input[type="checkbox"]:focus {
+	outline: none;
+	box-shadow: none;
+}
+.slider-container input[type="checkbox"]::-moz-check {
+	display: none;
+}
+.slider-container input[type="range"] {
+	width: 100%;
+	cursor: pointer;
+	background: transparent;
+	height: 8px;
+	border-radius: 2px;
+	margin: 0;
+}
+.reset-button {
+	color: white;
+	background: rgba(0, 0, 0, 0.2);
+	box-shadow: 0 0 4px rgba(0, 0, 0, 0.2);
+	border: none;
+	padding: 8px 15px;
+	border-radius: 5px;
+	cursor: pointer;
+	width: 100%;
+	margin-top: 4px;
+	pointer-events: auto;
+	-webkit-tap-highlight-color: transparent;
+}
+.reset-button:hover {
+	background: rgba(255, 255, 255, 0.15);
+}
+.reset-button:active {
+	transition: transform 0.1s ease;
+	transform: scale(0.98);
+}
+input[type=range] {
+	-webkit-appearance: none;
+	appearance: none;
+}
+input[type=range]::-webkit-slider-runnable-track {
+	width: 100%;
+	height: 4px;
+	background: rgba(0, 0, 0, 0.2);
+	border-radius: 3px;
+	border: none;
+}
+input[type=range]::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	appearance: none;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: white;
+	margin-top: -4px;
+	cursor: pointer;
+	box-shadow: 0 0 5px rgba(0, 0, 0, 0.3);
+	transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+input[type=range]::-webkit-slider-thumb:hover {
+	transform: scale(1.2);
+	box-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
+}
+input[type=range]::-moz-range-track {
+	width: 100%;
+	height: 4px;
+	background: rgba(0, 0, 0, 0.2);
+	border-radius: 3px;
+	border: none;
+}
+input[type=range]::-moz-range-thumb {
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: white;
+	border: none;
+	cursor: pointer;
+	box-shadow: 0 0 5px rgba(0, 0, 0, 0.3);
+	transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+@media (max-width: 768px) {
+	.card {
+		margin: 8px;
+		padding: 8px;
+		gap: 6px;
+	}
+	.left-card {
+		max-width: 175px;
+		font-size: 9px;
+	}
+	#debug {
+		padding: 8px 10px;
+	}
+	.top-ui .card {
+		height: 44px;
+	}
+	#sliders-panel {
+		max-height: 90vh;
+		font-size: 10px;
+	}
+	.slider-container {
+		margin-bottom: 5px;
+	}
+	.reset-button {
+		padding: 12px 10px;
+		font-size: 10px;
+	}
+	.key {
+		padding: 4px 6px;
+	}
+	#menu-toggle {
+		width: 44px;
+		height: 44px;
+		font-size: 24px;
+	}
+	#stats {
+		font-size: 14px;
+		padding: 14px 20px;
+	}
+}
+</style>
+</head>
+<body>
+	<div class="top-ui">
+		<div id="menu-toggle" class="card">👁</div>
+		<div class="card" id="stats">
+			<div class="row">FPS: <span id="fps-counter">60</span></div>
+		</div>
+	</div>
+	<div class="card left-card" id="controls">
+		<div class="row"><span class="title">Управление:</span></div>
+		<div class="row"><span class="key">Левая кнопка</span>Вращение</div>
+		<div class="row"><span class="key">Колёсико</span>Приближение / отдаление</div>
+		<div class="row"><span class="key">WASD</span>Движение</div>
+		<div class="row"><span class="key">Q/E</span>Вверх/вниз</div>
+		<div class="row"><span class="key">Пробел</span>Центрировать</div>
+		<div class="row"><span class="key">R</span>Сброс</div>
+		<div class="row"><span class="key">Сенсор</span>Вращение / масштаб</div>
+	</div>
+	<div class="card left-card" id="debug">
+		<div class="row">Target: <span id="debug-target">0,0,0</span></div>
+		<div class="row">Distance: <span id="debug-dist">5.0</span></div>
+		<div class="row">Pixel Ratio: <span id="debug-pixelRatio">1.0</span></div>
+		<div class="row">Res (with PR): <span id="debug-resolution-with-pr">1920x1080</span></div>
+		<div class="row">Res (without PR): <span id="debug-resolution-without-pr">1920x1080</span></div>
+	</div>
+	<div class="card right-card" id="sliders-panel">
+		<div class="slider-container">
+			<label>Интенсивность отражений &ensp;<span class="value" id="reflection-intensity-value">1.00</span></label>
+			<input type="range" id="reflection-intensity" data-config="reflectionIntensity" min="0" max="1" step="0.01" value="1.00">
+		</div>
+		<div class="slider-container">
+			<label>Коэффициент Френеля &ensp;<span class="value" id="fresnel-coeff-value">0.50</span></label>
+			<input type="range" id="fresnel-coeff" data-config="fresnelCoeff" min="0" max="1" step="0.01" value="0.50">
+		</div>
+		<div class="slider-container">
+			<label>Размытие отражений &ensp;<span class="value" id="roughness-value">0.15</span></label>
+			<input type="range" id="roughness" data-config="roughness" min="0" max="1" step="0.01" value="0.15">
+		</div>
+		<div class="slider-container">
+			<label>Качество отражений &ensp;<span class="value" id="reflection-quality-value">1</span></label>
+			<input type="range" id="reflection-quality" data-config="reflectionQuality" min="1" max="7" step="2" value="1">
+		</div>
+		<div class="slider-container">
+			<label>Количество шагов &ensp;<span class="value" id="steps-value">120</span></label>
+			<input type="range" id="steps" data-config="steps" min="30" max="300" step="10" value="120">
+		</div>
+		<div class="slider-container">
+			<label>Epsilon &ensp;<span class="value" id="eps-value">0.00010</span></label>
+			<input type="range" id="eps" data-config="eps" min="0" max="100" step="1" value="37">
+		</div>
+		<div class="slider-container">
+			<label>FOV <span class="value" id="fov-value">90.0</span></label>
+			<input type="range" id="fov" data-config="fov" min="60" max="170" step="1" value="90">
+		</div>
+		<div class="slider-container">
+			<label>Итерации фрактала &ensp;<span class="value" id="iterations-value">3</span></label>
+			<input type="range" id="iterations" data-config="iterations" min="1" max="10" step="1" value="3">
+		</div>
+		<div class="slider-container">
+			<label>Фигура &ensp;<span class="value" id="shape-value">Губка Менгера</span></label>
+			<input type="range" id="shape" data-config="shape" min="0" max="6" step="1" value="0">
+		</div>
+		<div class="slider-container">
+			<label>Фон &ensp;<span class="value" id="background-value">Градиент</span></label>
+			<input type="range" id="background" data-config="background" min="0" max="3" step="1" value="0">
+		</div>
+		<div class="slider-container">
+			<label style="align-items:center;gap:8px;">
+				<span>Параллельная проекция</span>
+				<input type="checkbox" id="orthographic" data-config="orthographic">
+			</label>
+		</div>
+		<button class="reset-button" id="reset-sliders">Сбросить настройки</button>
+	</div>
+	<script type="importmap">
+		{
+			"imports": {
+				"three": "https://unpkg.com/three@0.128.0/build/three.module.js  "
+			}
+		}
+	</script>
+	<script type="module">
+		import * as THREE from 'three';
+		let scene, camera, renderer, material, mesh;
+		let renderRequested = false;
+		let lastRenderTime = 0;
+		let fps = 60;
+		let accumulatedTime = 0;
+		let frameTimes = [];
+		const FPS_WINDOW_MS = 1000;
+		const FPS_UPDATE_INTERVAL_MS = 1000;
+		let lastFpsUpdate = 0;
+		const menuToggle = document.getElementById('menu-toggle');
+		const slidersPanel = document.getElementById('sliders-panel');
+		const controlsPanel = document.getElementById('controls');
+		const debugPanel = document.getElementById('debug');
+		const fpsCounter = document.getElementById('fps-counter');
+		function toggleSettingsPanel() {
+			const isVisible = slidersPanel.classList.contains('visible');
+			slidersPanel.classList.toggle('visible', !isVisible);
+			controlsPanel.classList.toggle('visible', !isVisible);
+			debugPanel.classList.toggle('visible', !isVisible);
+		}
+		menuToggle.addEventListener('click', toggleSettingsPanel);
+		menuToggle.addEventListener('touchstart', (e) => {
+			e.preventDefault();
+			toggleSettingsPanel();
+		});
+		class ConfigManager {
+			constructor() {
+				this.schema = {
+					reflectionIntensity: {
+						type: 'float',
+						default: 1,
+						elementId: 'reflection-intensity',
+						displayId: 'reflection-intensity-value'
+					},
+					roughness: {
+						type: 'float',
+						default: 0.15,
+						elementId: 'roughness',
+						displayId: 'roughness-value'
+					},
+					reflectionQuality: {
+						type: 'int',
+						default: 1,
+						elementId: 'reflection-quality',
+						displayId: 'reflection-quality-value'
+					},
+					steps: {
+						type: 'int',
+						default: 120,
+						elementId: 'steps',
+						displayId: 'steps-value'
+					},
+					eps: {
+						type: 'float',
+						default: 0.0001,
+						elementId: 'eps',
+						displayId: 'eps-value',
+						logarithmic: true,
+						logMin: 0.00001,
+						logMax: 0.005
+					},
+					fov: {
+						type: 'float',
+						default: 90.0,
+						elementId: 'fov',
+						displayId: 'fov-value'
+					},
+					ambientBrightness: {
+						type: 'float',
+						default: 0,
+						elementId: 'ambient-brightness',
+						displayId: 'ambient-brightness-value'
+					},
+					iterations: {
+						type: 'int',
+						default: 3,
+						elementId: 'iterations',
+						displayId: 'iterations-value'
+					},
+					shape: {
+						type: 'int',
+						default: 0,
+						elementId: 'shape',
+						displayId: 'shape-value'
+					},
+					background: {
+						type: 'int',
+						default: 0,
+						elementId: 'background',
+						displayId: 'background-value'
+					},
+					orthographic: {
+						type: 'boolean',
+						default: false,
+						elementId: 'orthographic',
+						displayId: null
+					},
+// НОВОЕ: коэффициент Френеля (0 = нет эффекта, 1 = полный эффект)
+					fresnelCoeff: {
+						type: 'float',
+						default: 0.5,
+						elementId: 'fresnel-coeff',
+						displayId: 'fresnel-coeff-value'
+					}
+				};
+				this.values = {};
+				this.shapeNames = ['Губка Менгера', 'Фрактальный куб', 'Тетраэдр', 'Октаэдр', 'Тетраэдр с вырезом', 'Тетраэдр Серпинского', 'Тетраэдр из точек'];
+				this.backgroundNames = ['Градиент', 'Туманность', 'Сплошной', 'Радиальный'];
+				this.loadFromDOM();
+				return new Proxy(this, {
+					get: (target, prop) => prop in target.values ? target.values[prop] : target[prop],
+					set: (target, prop, value) => {
+						if (prop in target.schema) {
+							target.set(prop, value);
+							return true;
+						}
+						target[prop] = value;
+						return true;
+					}
+				});
+			}
+			getLogValue(sliderValue, min, max) {
+				const ratio = sliderValue / 100;
+				return min * Math.pow(max / min, ratio);
+			}
+			getSliderValue(actualValue, min, max) {
+				const ratio = Math.log(actualValue / min) / Math.log(max / min);
+				return Math.round(ratio * 100);
+			}
+			loadFromDOM() {
+				for (const [key, config] of Object.entries(this.schema)) {
+					const element = config.elementId ? document.getElementById(config.elementId) : null;
+					if (element) {
+						if (config.logarithmic) {
+							const sliderVal = parseFloat(element.value);
+							this.values[key] = this.getLogValue(sliderVal, config.logMin, config.logMax);
+						} else if (config.type === 'boolean') {
+							this.values[key] = element.checked;
+						} else {
+							switch (config.type) {
+							case 'float':
+								this.values[key] = parseFloat(element.value);
+								break;
+							case 'int':
+								this.values[key] = parseInt(element.value);
+								break;
+							default:
+								this.values[key] = element.value;
+							}
+						}
+					} else {
+						this.values[key] = config.default;
+					}
+				}
+			}
+			set(key, value) {
+				if (!(key in this.schema)) return false;
+				const config = this.schema[key];
+				this.values[key] = value;
+				this.updateDOM(key);
+				if (this.onChange) this.onChange(key, this.values[key]);
+				return true;
+			}
+			updateDOM(key) {
+				const config = this.schema[key];
+				const value = this.values[key];
+				if (key === 'shape') {
+					if (config.displayId) {
+						const display = document.getElementById(config.displayId);
+						if (display) display.textContent = this.shapeNames[value];
+					}
+					if (config.elementId) {
+						const element = document.getElementById(config.elementId);
+						if (element) element.value = value;
+					}
+				} else if (key === 'background') {
+					if (config.displayId) {
+						const display = document.getElementById(config.displayId);
+						if (display) display.textContent = this.backgroundNames[value];
+					}
+					if (config.elementId) {
+						const element = document.getElementById(config.elementId);
+						if (element) element.value = value;
+					}
+				} else if (config.type === 'boolean') {
+					if (config.elementId) {
+						const element = document.getElementById(config.elementId);
+						if (element) element.checked = value;
+					}
+				} else {
+					if (config.elementId) {
+						const element = document.getElementById(config.elementId);
+						if (element) {
+							if (config.logarithmic) {
+								element.value = this.getSliderValue(value, config.logMin, config.logMax);
+							} else {
+								element.value = value;
+							}
+						}
+					}
+					if (config.displayId) {
+						const display = document.getElementById(config.displayId);
+						if (display) {
+							if (key === 'reflectionQuality' || key === 'iterations' || key === 'shape' || key === 'background') {
+								display.textContent = Math.round(value);
+							} else {
+								display.textContent = config.type === 'int' ? value : value.toFixed(key === 'eps' ? 5 : 2);
+							}
+						}
+					}
+				}
+			}
+			updateAllDOM() {
+				for (const key in this.schema) this.updateDOM(key);
+			}
+		resetToDefaults() {
+			for (const [key, config] of Object.entries(this.schema)) {
+				this.values[key] = config.default;
+			}
+			this.updateAllDOM();
+			if (this.onChange) this.onChange('*', this.values);
+		}
+		bindSliders() {
+			for (const [key, config] of Object.entries(this.schema)) {
+				if (config.elementId) {
+					const element = document.getElementById(config.elementId);
+					if (element) {
+						const eventType = config.type === 'boolean' ? 'change' : 'input';
+						element.addEventListener(eventType, (e) => {
+							let newValue;
+							if (config.logarithmic) {
+								const sliderVal = parseFloat(e.target.value);
+								newValue = this.getLogValue(sliderVal, config.logMin, config.logMax);
+							} else if (config.type === 'boolean') {
+								newValue = e.target.checked;
+							} else if (config.type === 'int') {
+								newValue = parseInt(e.target.value);
+							} else {
+								newValue = parseFloat(e.target.value);
+							}
+							this.values[key] = newValue;
+							this.updateDOM(key);
+							if (this.onChange) this.onChange(key, this.values[key]);
+							requestRender();
+						});
+						element.addEventListener('touchstart', (e) => e.stopPropagation());
+					}
+				}
+			}
+			document.getElementById('reset-sliders').addEventListener('click', () => {
+				this.resetToDefaults();
+				requestRender();
+			});
+			document.getElementById('reset-sliders').addEventListener('touchstart', (e) => {
+				e.preventDefault();
+				this.resetToDefaults();
+				requestRender();
+			});
+		}
+	}
+	const cameraState = {
+		target: new THREE.Vector3(0, 0, 0),
+		distance: 5.0,
+		yaw: 0.8,
+		pitch: 0.4,
+		getPosition: function() {
+			return new THREE.Vector3(
+				this.target.x + Math.sin(this.yaw) * Math.cos(this.pitch) * this.distance,
+				this.target.y + Math.sin(this.pitch) * this.distance,
+				this.target.z + Math.cos(this.yaw) * Math.cos(this.pitch) * this.distance
+				);
+		},
+		updateDebug: function() {
+			document.getElementById('debug-target').textContent =
+		`${this.target.x.toFixed(2)}, ${this.target.y.toFixed(2)}, ${this.target.z.toFixed(2)}`;
+		document.getElementById('debug-dist').textContent = this.distance.toFixed(2);
+		const pixelRatio = renderer.getPixelRatio();
+		document.getElementById('debug-pixelRatio').textContent = pixelRatio.toFixed(1);
+		document.getElementById('debug-resolution-with-pr').textContent =
+	`${renderer.domElement.width}x${renderer.domElement.height}`;
+	const widthWithoutPR = Math.round(renderer.domElement.width / pixelRatio);
+	const heightWithoutPR = Math.round(renderer.domElement.height / pixelRatio);
+	document.getElementById('debug-resolution-without-pr').textContent =
+`${widthWithoutPR}x${heightWithoutPR}`;
+}
+};
+function requestRender() {
+	if (!renderRequested) {
+		renderRequested = true;
+		requestAnimationFrame(doRender);
+	}
+}
+function doRender() {
+	renderRequested = false;
+	const now = performance.now();
+	frameTimes.push(now);
+	const cutoff = now - FPS_WINDOW_MS;
+	while (frameTimes.length > 0 && frameTimes[0] < cutoff) {
+		frameTimes.shift();
+	}
+	if (now - lastFpsUpdate >= FPS_UPDATE_INTERVAL_MS) {
+		if (frameTimes.length > 1) {
+			const totalTime = frameTimes[frameTimes.length - 1] - frameTimes[0];
+			const frameCount = frameTimes.length - 1;
+			if (totalTime > 0) {
+				fps = Math.round((frameCount / totalTime) * 1000);
+			}
+		}
+		fpsCounter.textContent = fps;
+		lastFpsUpdate = now;
+	}
+	lastRenderTime = now;
+	accumulatedTime += 0.016;
+	material.uniforms.u_time.value = accumulatedTime;
+	material.uniforms.u_cameraPos.value.copy(cameraState.getPosition());
+	material.uniforms.u_cameraTarget.value.copy(cameraState.target);
+	renderer.render(scene, camera);
+}
+function init() {
+	scene = new THREE.Scene();
+	camera = new THREE.PerspectiveCamera(-1, window.innerWidth / window.innerHeight, 1, -1, 0.1, 10);
+	camera.position.z = 1;
+	renderer = new THREE.WebGLRenderer({ antialias: true });
+	renderer.setSize(window.innerWidth, window.innerHeight);
+	renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+	document.body.appendChild(renderer.domElement);
+	const config = new ConfigManager();
+	material = new THREE.ShaderMaterial({
+		uniforms: {
+			u_pixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+			u_resolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+			u_time: { value: 0 },
+			u_cameraPos: { value: cameraState.getPosition() },
+			u_cameraTarget: { value: cameraState.target.clone() },
+			u_cameraUp: { value: new THREE.Vector3(0, 1, 0) },
+			u_ambientColor: { value: new THREE.Vector3(0.2, 0.3, 0.5) },
+			u_ambientBrightness: { value: config.ambientBrightness },
+			u_reflectionIntensity: { value: config.reflectionIntensity },
+			u_roughness: { value: config.roughness },
+			u_reflectionQuality: { value: config.reflectionQuality },
+			u_params: { value: new THREE.Vector4(config.steps, 60.0, config.eps, config.fov) },
+			u_iterations: { value: config.iterations },
+			u_shape: { value: config.shape },
+			u_background: { value: config.background },
+			u_orthographic: { value: config.orthographic ? 1.0 : 0.0 },
+// НОВЫЙ uniform для коэффициента Френеля
+			u_fresnelCoeff: { value: config.fresnelCoeff }
+		},
+		vertexShader: `
+varying vec2 vUv;
+void main() {
+vUv = uv;
+gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+			`,
+			fragmentShader: `
+precision highp float;
+varying vec2 vUv;
+uniform float u_pixelRatio;
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform vec3 u_cameraPos;
+uniform vec3 u_cameraTarget;
+uniform vec3 u_cameraUp;
+uniform vec3 u_ambientColor;
+uniform float u_ambientBrightness;
+uniform float u_reflectionIntensity;
+uniform float u_roughness;
+uniform int u_reflectionQuality;
+uniform vec4 u_params;
+uniform float u_iterations;
+uniform int u_shape;
+uniform int u_background;
+uniform float u_orthographic;
+// НОВЫЙ uniform для коэффициента Френеля
+uniform float u_fresnelCoeff;
+const float PI = 3.14159265359;
+const int MAX_REFLECTIONS = 1;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec3 p) { return hash(p.xy + hash(p.zx) * 31.0); }
+float sdBox(vec3 p, vec3 b) {
+vec3 q = abs(p) - b;
+return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+}
+float sdCross(vec3 p) {
+float da = max(abs(p.x), abs(p.y));
+float db = max(abs(p.y), abs(p.z));
+float dc = max(abs(p.z), abs(p.x));
+return min(da, min(db, dc)) - 1.0;
+}
+float plane(vec3 p, vec3 c, vec3 n) {
+return dot(p - c, n);
+}
+float tetrahedron(vec3 point, float s) {
+return (max(
+abs(point.x + point.y) - point.z,
+abs(point.x - point.y) + point.z
+) - s) / sqrt(3.);
+}
+float octahedron(vec3 p, float s) {
+p = abs(p);
+float m = p.x + p.y + p.z - s;
+vec3 q;
+if (3.0 * p.x < m) q = p.xyz;
+else if (3.0 * p.y < m) q = p.yzx;
+else if (3.0 * p.z < m) q = p.zxy;
+else return m * 0.57735027;
+float k = clamp(0.5 * (q.z - q.y + s), 0.0, s);
+return length(vec3(q.x, q.y - s + k, q.z - k));
+}
+float tetrahedron2(vec3 p) {
+return max(tetrahedron(p, 1.0), -octahedron(p, 1.0 + 1e-3));
+}
+const vec3[] vertices = vec3[](
+vec3(1.0, 1.0, 1.0),
+vec3(-1.0, 1.0, -1.0),
+vec3(-1.0, -1.0, 1.0),
+vec3(1.0, -1.0, -1.0));
+vec3 fold(vec3 point, vec3 pointOnPlane, vec3 planeNormal) {
+float distToPlane = dot(point - pointOnPlane, planeNormal);
+distToPlane = min(distToPlane, 0.0);
+return point - 2.0 * distToPlane * planeNormal;
+}
+float sdSierpinski(vec3 point) {
+float scale = 1.0;
+int maxIter = int(u_iterations);
+for (int i = 0; i < 10; i++) {
+if (i >= maxIter) break;
+point -= vertices[0];
+point *= 2.0;
+point += vertices[0];
+scale *= 2.0;
+for (int i = 1; i <= 3; i++) {
+vec3 normal = normalize(vertices[0] - vertices[i]);
+point = fold(point, vertices[i], normal);
+}
+}
+return tetrahedron(point, 1.0) / scale;
+}
+float sierpinski3(vec3 p) {
+int maxIter = int(u_iterations);
+float Scale = 2.0;
+float Offset = 1.0;
+int n = 0;
+while (n < 10) {
+if (n >= maxIter) break;
+if (p.x + p.y < 0.0) p.xy = -p.yx;
+if (p.x + p.z < 0.0) p.xz = -p.zx;
+if (p.y + p.z < 0.0) p.zy = -p.yz;
+p = p * Scale - Offset * (Scale - 1.0);
+n++;
+}
+return length(p) * pow(Scale, -float(n));
+}
+float fracCube(in vec3 p) {
+float d = 1e10;
+float s = 2.0;
+int maxIter = int(u_iterations);
+for (int i = 0; i < 20; i++) {
+if (i >= maxIter) break;
+float v = sdBox(p, vec3(1.0 / s));
+d = min(d, v);
+p = abs(p) - 1.0 / s;
+s *= 2.0;
+}
+return d;
+}
+float menger(vec3 p) {
+float d = sdBox(p, vec3(1.0));
+float s = 1.0;
+int maxIter = int(u_iterations);
+for (int m = 0; m < 20; m++) {
+if (m >= maxIter) break;
+vec3 a = mod(p * s, 2.0) - 1.0;
+s *= 3.0;
+vec3 r = 1.0 - 3.0 * abs(a);
+float c = sdCross(r) / s;
+d = max(d, c);
+}
+return d;
+}
+float sceneSDF(vec3 p) {
+if (u_shape == 0) return menger(p);
+else if (u_shape == 1) return fracCube(p);
+else if (u_shape == 2) return tetrahedron(p, 1.0);
+else if (u_shape == 3) return octahedron(p, 1.0);
+else if (u_shape == 4) return tetrahedron2(p);
+else if (u_shape == 5) return sdSierpinski(p);
+else return sierpinski3(p);
+}
+float rayMarch(vec3 ro, vec3 rd, float maxDist, float eps) {
+float depth = 0.0;
+for (int i = 0; i < 150; i++) {
+if (i >= int(u_params.x)) break;
+vec3 p = ro + rd * depth;
+float dist = sceneSDF(p);
+if (dist < eps) return depth;
+depth += dist;
+if (depth > maxDist) return maxDist;
+}
+return u_params.y;
+}
+vec3 getNormal(vec3 p) {
+float eps = u_params.z * 3.0;
+float d = sceneSDF(p);
+return normalize(vec3(
+sceneSDF(p + vec3(eps, 0, 0)) - d,
+sceneSDF(p + vec3(0, eps, 0)) - d,
+sceneSDF(p + vec3(0, 0, eps)) - d
+));
+}
+float ambientOcclusion(vec3 p, vec3 n) {
+float ao = 0.0;
+float maxDist = 0.15;
+for (int i = 1; i <= 3; i++) {
+float dist = sceneSDF(p + n * (maxDist * float(i) / 3.0));
+ao += max(0.0, (maxDist * float(i) / 3.0 - dist));
+}
+return 1.0 - ao * 2.0 / 3.0;
+}
+float shadow(vec3 p, vec3 lightDir) {
+float d = rayMarch(p + lightDir * 0.1, lightDir, 10.0, u_params.z * 2.0);
+return d < 10.0 ? 0.4 : 1.0;
+}
+vec3 getGradientBackground(vec3 rd) {
+vec3 env = vec3(0.1, 0.15, 0.2);
+env += vec3(0.3, 0.2, 0.1) * (0.5 + 0.5 * sin(rd.x * 3.0));
+env += vec3(0.1, 0.2, 0.3) * (0.5 + 0.5 * cos(rd.y * 4.0));
+return env;
+}
+vec3 getNebulaBackground(vec3 rd) {
+float n1 = sin(rd.x * 5.0 + rd.y * 3.0) * 0.5 + 0.5;
+float n2 = cos(rd.y * 4.0 + rd.z * 2.0) * 0.5 + 0.5;
+vec3 color = mix(vec3(0.1, 0.05, 0.2), vec3(0.3, 0.1, 0.4), n1);
+color = mix(color, vec3(0.1, 0.2, 0.3), n2);
+return color * 0.5;
+}
+vec3 getSolidBackground(vec3 rd) {
+return vec3(0.05, 0.05, 0.08);
+}
+vec3 getRadialBackground(vec3 rd) {
+float dist = length(rd.xy);
+vec3 center = vec3(0.3, 0.2, 0.4);
+vec3 edge = vec3(0.05, 0.05, 0.1);
+return mix(center, edge, dist * 0.5);
+}
+vec3 getEnvironmentColor(vec3 rd) {
+if (u_background == 0) return getGradientBackground(rd);
+else if (u_background == 1) return getNebulaBackground(rd);
+else if (u_background == 2) return getSolidBackground(rd);
+else return getRadialBackground(rd);
+}
+vec3 calculateLighting(vec3 p, vec3 n, float ao) {
+vec3 ambient = u_ambientColor * u_ambientBrightness * ao;
+vec3 lightDir = normalize(vec3(1.0, 1.0, 0.4));
+float diff = max(dot(n, lightDir), 0.0);
+float shad = shadow(p, lightDir);
+vec3 direct = vec3(1.0, 0.9, 0.7) * diff * shad * ao;
+vec3 viewDir = normalize(u_cameraPos - p);
+float spec = pow(max(dot(n, normalize(lightDir + viewDir)), 0.0), 8.0) * 0.2;
+return ambient + direct + spec;
+}
+// Функция аппроксимации Френеля по Шлику [[24]][[26]]
+float fresnelSchlick(float cosTheta, float F0) {
+    return F0 + (1.0 - F0) * pow(1.0 - cosTheta, 5.0);
+}
+vec3 getRoughReflection(vec3 ro, vec3 n, vec3 rd, float roughness, int quality) {
+// ИСПРАВЛЕНИЕ 1: Надёжное вычисление касательной для всех нормалей
+vec3 up = abs(n.y) > 0.999 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+vec3 tangent = normalize(cross(n, up));
+vec3 bitangent = cross(n, tangent);
+
+float spread = roughness * 0.5;
+vec3 reflected = reflect(rd, n);
+vec3 result = vec3(0.0);
+
+// ИСПРАВЛЕНИЕ 2: Увеличена максимальная дистанция для отражений
+float maxDist = 60.0;
+
+int samples = max(1, quality);
+
+for (int i = 0; i < 8; i++) {
+if (i >= samples) break;
+
+float angle = float(i) * 2.0 * PI / float(samples);
+float r1 = hash(ro + vec3(float(i) * 13.7)) * 2.0 - 1.0;
+float r2 = hash(ro + vec3(float(i) * 27.3)) * 2.0 - 1.0;
+
+vec3 offset = tangent * cos(angle) * r1 * spread +
+bitangent * sin(angle) * r2 * spread;
+vec3 sampleDir = normalize(reflected + offset);
+
+float d = rayMarch(ro, sampleDir, maxDist, u_params.z);
+
+if (d < maxDist) {
+vec3 p = ro + sampleDir * d;
+vec3 sn = getNormal(p);
+float ao = ambientOcclusion(p, sn);
+result += calculateLighting(p, sn, ao) * vec3(0.9, 0.85, 0.8);
+} else {
+result += getEnvironmentColor(sampleDir);
+}
+}
+return result / float(samples);
+}
+vec3 traceWithReflections(vec3 ro, vec3 rd) {
+vec3 color = vec3(0.0);
+vec3 throughput = vec3(1.0);
+float totalDist = 0.0;
+for (int bounce = 0; bounce <= MAX_REFLECTIONS; bounce++) {
+float d = rayMarch(ro, rd, u_params.y - totalDist, u_params.z);
+if (d < u_params.y - totalDist) {
+vec3 p = ro + rd * d;
+vec3 n = getNormal(p);
+float ao = ambientOcclusion(p, n);
+vec3 localColor = calculateLighting(p, n, ao);
+vec3 materialColor = vec3(0.9, 0.85, 0.8);
+color += throughput * localColor * materialColor;
+if (bounce < MAX_REFLECTIONS && u_reflectionIntensity > 0.001) {
+// ИСПРАВЛЕНИЕ 3: Фиксированное смещение вместо u_params.z * 3.0
+vec3 reflectionRo = p + n * 0.05;
+vec3 reflectionColor = getRoughReflection(reflectionRo, n, rd, u_roughness, u_reflectionQuality);
+
+// НОВОЕ: применение эффекта Френеля с коэффициентом [[6]][[24]]
+float fresnelFactor = 1.0;
+if (u_fresnelCoeff > 0.001) {
+    // Вычисляем угол между направлением взгляда и нормалью
+    vec3 viewDir = normalize(ro - p);
+    float cosTheta = max(dot(n, viewDir), 0.0);
+    // F0 = 0.04 для диэлектриков (типичное значение) [[24]][[26]]
+    float fresnelValue = fresnelSchlick(cosTheta, 0.04);
+    // Плавная интерполяция между отсутствием эффекта и полным Френелем
+    fresnelFactor = mix(1.0, fresnelValue, u_fresnelCoeff);
+}
+
+color += throughput * reflectionColor * u_reflectionIntensity * fresnelFactor * vec3(0.8, 0.9, 1.0);
+break;
+} else {
+break;
+}
+} else {
+color += throughput * getEnvironmentColor(rd);
+break;
+}
+}
+return color;
+}
+void main() {
+vec2 uv = (gl_FragCoord.xy / u_pixelRatio - 0.5 * u_resolution.xy) / u_resolution.xy;
+float aspect = u_resolution.x / u_resolution.y;
+vec3 cw = normalize(u_cameraTarget - u_cameraPos);
+vec3 cu = normalize(cross(cw, u_cameraUp));
+vec3 cv = normalize(cross(cu, cw));
+vec3 rayOrigin, rayDirection;
+if (u_orthographic > 0.5) {
+float orthoScale = tan(u_params.w * PI / 180.0 * 0.5) * 2.0;
+rayOrigin = u_cameraPos + uv.x * orthoScale * aspect * cu + uv.y * orthoScale * cv;
+rayDirection = cw;
+} else {
+float fovRad = u_params.w * PI / 180.0;
+float tanHalfFOV = tan(fovRad * 0.5);
+rayOrigin = u_cameraPos;
+rayDirection = normalize(uv.x * tanHalfFOV * aspect * cu + uv.y * tanHalfFOV * cv + cw);
+}
+vec3 color = traceWithReflections(rayOrigin, rayDirection);
+color = pow(color, vec3(1.0 / 2.2));
+gl_FragColor = vec4(color, 1.0);
+}
+				`
+			});
+const geometry = new THREE.PlaneGeometry(2, 2);
+mesh = new THREE.Mesh(geometry, material);
+scene.add(mesh);
+config.onChange = (key, value) => {
+	if (!material) return;
+	const uniforms = material.uniforms;
+	switch (key) {
+	case 'ambientBrightness':
+		uniforms.u_ambientBrightness.value = value;
+		break;
+	case 'reflectionIntensity':
+		uniforms.u_reflectionIntensity.value = value;
+		break;
+	case 'roughness':
+		uniforms.u_roughness.value = value;
+		break;
+	case 'reflectionQuality':
+		uniforms.u_reflectionQuality.value = value;
+		break;
+	case 'iterations':
+		uniforms.u_iterations.value = value;
+		break;
+	case 'shape':
+		uniforms.u_shape.value = value;
+		break;
+	case 'background':
+		uniforms.u_background.value = value;
+		break;
+	case 'orthographic':
+		uniforms.u_orthographic.value = value ? 1.0 : 0.0;
+		break;
+// НОВОЕ: обработка изменения слайдера Френеля
+	case 'fresnelCoeff':
+		uniforms.u_fresnelCoeff.value = value;
+		break;
+	case 'steps':
+	case 'eps':
+	case 'fov':
+		uniforms.u_params.value.set(config.steps, 60.0, config.eps, config.fov);
+		break;
+	case '*':
+		uniforms.u_ambientBrightness.value = config.ambientBrightness;
+		uniforms.u_reflectionIntensity.value = config.reflectionIntensity;
+		uniforms.u_roughness.value = config.roughness;
+		uniforms.u_reflectionQuality.value = config.reflectionQuality;
+		uniforms.u_params.value.set(config.steps, 60.0, config.eps, config.fov);
+		uniforms.u_iterations.value = config.iterations;
+		uniforms.u_shape.value = config.shape;
+		uniforms.u_background.value = config.background;
+		uniforms.u_orthographic.value = config.orthographic ? 1.0 : 0.0;
+		uniforms.u_fresnelCoeff.value = config.fresnelCoeff;
+		break;
+	}
+};
+config.bindSliders();
+frameTimes = [];
+lastFpsUpdate = 0;
+config.onChange('*', null);
+window.addEventListener('resize', () => {
+	renderer.setSize(window.innerWidth, window.innerHeight);
+	material.uniforms.u_resolution.value.set(window.innerWidth, window.innerHeight);
+	material.uniforms.u_pixelRatio.value = renderer.getPixelRatio();
+	cameraState.updateDebug();
+	requestRender();
+});
+const touchState = {
+	active: false,
+	lastX: 0,
+	lastY: 0,
+	initialDistance: 0,
+	lastDistance: 0
+};
+function getTouchDistance(touches) {
+	if (touches.length < 2) return 0;
+	const dx = touches[0].clientX - touches[1].clientX;
+	const dy = touches[0].clientY - touches[1].clientY;
+	return Math.sqrt(dx * dx + dy * dy);
+}
+renderer.domElement.addEventListener('touchstart', (e) => {
+	e.preventDefault();
+	if (e.touches.length === 1) {
+		touchState.active = true;
+		touchState.lastX = e.touches[0].clientX;
+		touchState.lastY = e.touches[0].clientY;
+	} else if (e.touches.length === 2) {
+		touchState.initialDistance = getTouchDistance(e.touches);
+		touchState.lastDistance = touchState.initialDistance;
+	}
+	requestRender();
+});
+renderer.domElement.addEventListener('touchmove', (e) => {
+	e.preventDefault();
+	if (e.touches.length === 1 && touchState.active) {
+		const dx = (e.touches[0].clientX - touchState.lastX) * 0.005;
+		const dy = (e.touches[0].clientY - touchState.lastY) * 0.005;
+		cameraState.yaw -= dx;
+		cameraState.pitch += dy;
+		cameraState.pitch = Math.max(-1.4, Math.min(1.4, cameraState.pitch));
+		touchState.lastX = e.touches[0].clientX;
+		touchState.lastY = e.touches[0].clientY;
+		requestRender();
+	} else if (e.touches.length === 2) {
+		const currentDistance = getTouchDistance(e.touches);
+		if (touchState.lastDistance > 0) {
+			const delta = (currentDistance - touchState.lastDistance) * 0.005;
+			cameraState.distance *= (1.0 - delta);
+			cameraState.distance = Math.max(1.5, Math.min(20.0, cameraState.distance));
+		}
+		touchState.lastDistance = currentDistance;
+		cameraState.updateDebug();
+		requestRender();
+	}
+});
+renderer.domElement.addEventListener('touchend', (e) => {
+	e.preventDefault();
+	if (e.touches.length === 0) {
+		touchState.active = false;
+		touchState.initialDistance = 0;
+		touchState.lastDistance = 0;
+	} else if (e.touches.length === 1) {
+		touchState.active = true;
+		touchState.lastX = e.touches[0].clientX;
+		touchState.lastY = e.touches[0].clientY;
+	}
+	requestRender();
+});
+renderer.domElement.addEventListener('touchcancel', () => {
+	touchState.active = false;
+	touchState.initialDistance = 0;
+	touchState.lastDistance = 0;
+});
+const mouseState = {
+	left: false,
+	lastX: 0,
+	lastY: 0
+};
+renderer.domElement.addEventListener('mousedown', (e) => {
+	if (e.button === 0) {
+		mouseState.left = true;
+		mouseState.lastX = e.clientX;
+		mouseState.lastY = e.clientY;
+		requestRender();
+	}
+});
+renderer.domElement.addEventListener('mouseup', (e) => {
+	if (e.button === 0) {
+		mouseState.left = false;
+		requestRender();
+	}
+});
+renderer.domElement.addEventListener('mousemove', (e) => {
+	const dx = (e.clientX - mouseState.lastX) * 0.005;
+	const dy = (e.clientY - mouseState.lastY) * 0.005;
+	if (mouseState.left) {
+		cameraState.yaw -= dx;
+		cameraState.pitch += dy;
+		cameraState.pitch = Math.max(-1.4, Math.min(1.4, cameraState.pitch));
+		requestRender();
+	}
+	mouseState.lastX = e.clientX;
+	mouseState.lastY = e.clientY;
+});
+renderer.domElement.addEventListener('wheel', (e) => {
+	e.preventDefault();
+	const delta = Math.sign(e.deltaY) * -0.02;
+	cameraState.distance *= (1.0 + delta);
+	cameraState.distance = Math.max(1.5, Math.min(20.0, cameraState.distance));
+	cameraState.updateDebug();
+	requestRender();
+});
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+const keys = {
+	KeyW: false,
+	KeyA: false,
+	KeyS: false,
+	KeyD: false,
+	KeyQ: false,
+	KeyE: false,
+	KeyP: false,
+	Space: false
+};
+window.addEventListener('keydown', (e) => {
+	if (e.code in keys) {
+		keys[e.code] = true;
+		e.preventDefault();
+		updateFromKeys(16);
+		requestRender();
+	}
+	if (e.code === 'KeyR') {
+		cameraState.target.set(0, 0, 0);
+		cameraState.distance = 5.0;
+		cameraState.yaw = 0.8;
+		cameraState.pitch = 0.4;
+		cameraState.updateDebug();
+		requestRender();
+	}
+});
+window.addEventListener('keyup', (e) => {
+	if (e.code in keys) {
+		keys[e.code] = false;
+		requestRender();
+	}
+});
+function updateFromKeys(dt) {
+	const speed = 0.0005 * dt;
+	const pos = cameraState.getPosition();
+	const forward = new THREE.Vector3().subVectors(cameraState.target, pos).normalize();
+	const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+	if (keys.KeyW) cameraState.target.addScaledVector(forward, speed);
+	if (keys.KeyS) cameraState.target.addScaledVector(forward, -speed);
+	if (keys.KeyA) cameraState.target.addScaledVector(right, -speed);
+	if (keys.KeyD) cameraState.target.addScaledVector(right, speed);
+	if (keys.KeyQ) cameraState.target.y += speed;
+	if (keys.KeyE) cameraState.target.y -= speed;
+	if (keys.KeyP) toggleSettingsPanel();
+	if (keys.Space) cameraState.target.set(0, 0, 0);
+	cameraState.updateDebug();
+}
+cameraState.updateDebug();
+requestRender();
+}
+init();
+</script>
+</body>
+</html>
