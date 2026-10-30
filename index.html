@@ -3,22 +3,67 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-	<title>GPU Raymarching</title>
+	<title>Raymarching fractals</title>
 	<style>
+		/* ============================================================
+		   Design tokens
+		   ============================================================ */
+		:root {
+			--card-bg: rgba(0, 0, 0, 0.55);
+			--card-radius: 10px;
+			--card-shadow: 0 0 8px rgba(0, 0, 0, 0.4);
+			--backdrop-blur: 8px;
+			--surface: rgba(255, 255, 255, 0.05);
+			--surface-dark: rgba(0, 0, 0, 0.24);
+			--surface-item: rgba(255, 255, 255, 0.06);
+			--surface-item-hover: rgba(255, 255, 255, 0.10);
+			--text-muted: rgba(255, 255, 255, 0.5);
+			--text-soft: rgba(255, 255, 255, 0.85);
+			--glow-hover: 0 0 6px rgba(255, 255, 255, 0.35);
+			--glow-focus: 0 0 8px rgba(255, 255, 255, 0.5);
+			--glow-active: 0 0 8px rgba(255, 255, 255, 0.4);
+			--glow-strong: 0 0 10px rgba(255, 255, 255, 0.45);
+			--ease-panel: 0.35s ease;
+			--ease-fast: 0.2s ease;
+			--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+			--scroll-thumb: rgba(255, 255, 255, 0.25);
+			--scroll-thumb-hover: rgba(255, 255, 255, 0.45);
+
+			--title-font-size: 9px;
+			--small-font-size: 11px;
+			--large-font-size: 14px;
+
+			--mobile-title-font-size: 8px;
+			--mobile-small-font-size: 9px;
+			--mobile-large-font-size: 12px;
+		}
+
+		/* ============================================================
+		   Base
+		   ============================================================ */
 		body {
 			margin: 0;
 			overflow: hidden;
-			font-family: 'Segoe UI', sans-serif;
+			font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 			color: white;
 			touch-action: none;
+			letter-spacing: 0.1em;
 		}
+
+		button, input, select, textarea {
+            font-family: inherit;
+		}
+
+		/* ============================================================
+		   Shared card surface
+		   ============================================================ */
 		.card {
-			font-family: monospace;
-			font-size: 10px;
-			border-radius: 10px;
-			background: rgba(5, 5, 5, 0.35);
-			backdrop-filter: blur(8px);
-			box-shadow: 0 0px 8px rgba(0, 0, 0, 0.3);
+			font-size: var(--small-font-size);
+			font-variant-numeric: tabular-nums;
+			border-radius: var(--card-radius);
+			background: var(--card-bg);
+			backdrop-filter: blur(var(--backdrop-blur));
+			box-shadow: var(--card-shadow);
 			margin: 10px;
 			padding: 10px;
 			display: flex;
@@ -27,37 +72,34 @@
 			pointer-events: none;
 			user-select: none;
 		}
+
+		/* Sliding side panels */
 		.left-card,
 		.right-card {
-			transition: transform 0.35s ease;
+			transition: transform var(--ease-panel);
+			will-change: transform;
 		}
-		.left-card {
-			transform: translateX(-110%);
-		}
-		.right-card {
-			transform: translateX(110%);
-		}
-		.card.visible {
-			transform: translateX(0);
-		}
-		.row {
+		.left-card  { transform: translateX(-110%); }
+		.right-card { transform: translateX(110%); }
+		.card.visible { transform: translateX(0); }
+
+		/* ============================================================
+		   Layout groups
+		   ============================================================ */
+		.left-top-group {
+			position: absolute;
+			top: 0;
+			left: 0;
 			display: flex;
-			width: 100%;
-			align-items: center;
-			gap: 10px;
+			flex-direction: column;
+			align-items: flex-start;
+			pointer-events: none;
+			transition: transform var(--ease-panel);
+			transform: translateX(-110%);
+			will-change: transform;
 		}
-		.key {
-			display: inline-block;
-			background: rgba(0, 0, 0, 0.25);
-			padding: 5px 8px;
-			margin-right: 5px;
-			border-radius: 5px;
-		}
-		.row .title {
-		    display: inline-block;
-		    padding-left: 4px; /* 8px padding + 8px padding + 5px margin from .key */
-		    box-sizing: border-box;
-		}
+		.left-top-group.visible { transform: translateX(0); }
+
 		.top-ui {
 			position: absolute;
 			top: 0;
@@ -74,31 +116,53 @@
 			display: flex;
 			align-items: center;
 		}
-		#stats {
-		    font-size: 14px;
-		    padding: 14px 20px;
-		    z-index: 100;
-		    white-space: nowrap;
-		    display: flex;
-		    align-items: center;
-		    height: 44px;
-		    box-sizing: border-box;
-		    margin-left: 0;
-		}
+
 		#controls {
 			position: absolute;
-			bottom: 0px;
-			left: 0px;
+			bottom: 0;
+			left: 0;
 			pointer-events: none;
-			will-change: transform;
 		}
-		#debug {
-			position: absolute;
-			top: 0px;
-			left: 0px;
-			padding: 10px 12px;
-			will-change: transform;
+
+		#debug { padding: 10px 12px; }
+
+		#debug .row {
+			justify-content: space-between;
 		}
+
+		#stats {
+			font-size: var(--large-font-size);
+			padding: 14px 20px;
+			white-space: nowrap;
+			display: flex;
+			align-items: center;
+			height: 44px;
+			box-sizing: border-box;
+		}
+
+		/* Rows & key hints */
+		.row {
+			display: flex;
+			width: 100%;
+			align-items: center;
+			gap: 10px;
+		}
+		.row .title {
+			display: inline-block;
+			padding-left: 4px;
+			box-sizing: border-box;
+		}
+		.key {
+			display: inline-block;
+			background: rgba(0, 0, 0, 0.35);
+			padding: 5px 8px;
+			margin-right: 5px;
+			border-radius: 5px;
+		}
+
+		/* ============================================================
+		   Menu toggle
+		   ============================================================ */
 		#menu-toggle {
 			font-size: 24px;
 			width: 44px;
@@ -111,34 +175,124 @@
 			pointer-events: auto;
 			-webkit-tap-highlight-color: transparent;
 			z-index: 200;
-			backdrop-filter: blur(8px);
+			backdrop-filter: blur(var(--backdrop-blur));
 			border: none;
 			padding: 0;
 			line-height: 1;
+			color: white;
+			background: var(--card-bg);
+			transition: box-shadow var(--ease-fast);
 		}
-		#menu-toggle:hover {
-			background: rgba(74, 74, 74, 0.15);
+		#menu-toggle .icon {
+			width: 22px;
+			height: 22px;
+			display: block;
+			pointer-events: none;
+			transition: transform 0.35s var(--ease-spring);
 		}
+		#menu-toggle:hover { box-shadow: var(--glow-hover); }
 		#menu-toggle:active {
 			transition: transform 0.05s ease;
-			transform: scale(0.85);
+			transform: scale(0.92);
 		}
+		#menu-toggle.active .icon { transform: rotate(90deg); }
+		#menu-toggle.active:hover { box-shadow: var(--glow-strong); }
+		#menu-toggle:focus-visible {
+			outline: none;
+			box-shadow: var(--glow-focus);
+		}
+
+		/* ============================================================
+		   Sliders panel
+		   ============================================================ */
 		#sliders-panel {
 			position: absolute;
-			bottom: 0px;
-			right: 0px;
-			font-size: 12px;
-			gap: 0;
-			max-height: calc(100vh - 70px);
+			bottom: 0;
+			right: 0;
+			gap: 8px;
+			max-width: calc(100vw - 20px);
+			max-height: calc(100vh - 94px);
 			overflow-y: auto;
 			z-index: 100;
 			pointer-events: auto;
 			-webkit-overflow-scrolling: touch;
-			will-change: transform;
+			scrollbar-width: thin;
+			scrollbar-color: var(--scroll-thumb) transparent;
 		}
+		#sliders-panel::-webkit-scrollbar { width: 6px; }
+		#sliders-panel::-webkit-scrollbar-track {
+			background: rgba(0, 0, 0, 0.3);
+			margin: 14px 0;
+			border-radius: 3px;
+		}
+		#sliders-panel::-webkit-scrollbar-thumb {
+			background: var(--scroll-thumb);
+			border-radius: 3px;
+			transition: background var(--ease-fast);
+		}
+		#sliders-panel::-webkit-scrollbar-thumb:hover {
+			background: var(--scroll-thumb-hover);
+		}
+
+		/* ============================================================
+		   Panel sections
+		   ============================================================ */
+		.sections-grid { display: flex; flex-direction: column; }
+		.sections-col  { display: flex; flex-direction: column; }
+		.section       { margin-bottom: 0; }
+
+		.section-toggle {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px;
+			width: 100%;
+			box-sizing: border-box;
+			background: transparent;
+			border: none;
+			color: var(--text-muted);
+			font-size: var(--title-font-size);
+			font-weight: 600;
+			text-transform: uppercase;
+			padding: 10px 8px 4px;
+			margin-top: 6px;
+			cursor: pointer;
+			text-align: left;
+			transition: color var(--ease-fast);
+			-webkit-tap-highlight-color: transparent;
+			pointer-events: auto;
+		}
+		.section-toggle:hover { color: var(--text-soft); }
+		.section-toggle:focus-visible { outline: none; color: #fff; }
+
+		.section-chevron {
+			width: 12px;
+			height: 12px;
+			flex-shrink: 0;
+			opacity: 0.4;
+			transition: transform 0.3s ease, opacity var(--ease-fast);
+		}
+		.section-toggle:hover .section-chevron { opacity: 0.75; }
+		.section-collapsible.open .section-chevron {
+			transform: rotate(180deg);
+			opacity: 0.6;
+		}
+
+		.section-body { display: none; }
+		.section-collapsible.open .section-body { display: block; }
+
+		/* Flush first section in each column */
+		.sections-col:first-child > .section:first-child > .section-toggle,
+		.sections-grid > .section:first-child > .section-toggle {
+			margin-top: 0;
+			padding-top: 0;
+		}
+
+		/* ============================================================
+		   Slider & select containers
+		   ============================================================ */
 		.slider-container {
 			margin-bottom: 6px;
-			background: rgba(0, 0, 0, 0);
 			padding: 4px 8px;
 			border-radius: 8px;
 		}
@@ -148,234 +302,554 @@
 			margin-bottom: 4px;
 			align-items: center;
 		}
-.slider-container input[type="checkbox"] {
-	-webkit-appearance: none;
-	appearance: none;
-	width: 18px;
-	height: 18px;
-	border: none;
-	border-radius: 4px;
-	background: rgba(0, 0, 0, 0.2);
-	cursor: pointer;
-	margin: 0;
-	position: relative;
-	transition: all 0.2s ease;
-	flex-shrink: 0;
-}
-.slider-container input[type="checkbox"]:hover {
-	box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
-}
-.slider-container input[type="checkbox"]:checked::after {
-	content: '';
-	position: absolute;
-	left: 6px;
-	top: 2px;
-	width: 5px;
-	height: 10px;
-	border: solid white;
-	border-width: 0 2px 2px 0;
-	transform: rotate(45deg);
-}
-.slider-container input[type="checkbox"]:focus {
-	outline: none;
-	box-shadow: none;
-}
-.slider-container input[type="checkbox"]::-moz-check {
-	display: none;
-}
-.slider-container input[type="range"] {
-	width: 100%;
-	cursor: pointer;
-	background: transparent;
-	height: 8px;
-	border-radius: 2px;
-	margin: 0;
-}
-.reset-button {
-	color: white;
-	background: rgba(0, 0, 0, 0.2);
-	box-shadow: 0 0 4px rgba(0, 0, 0, 0.2);
-	border: none;
-	padding: 8px 15px;
-	border-radius: 5px;
-	cursor: pointer;
-	width: 100%;
-	margin-top: 4px;
-	pointer-events: auto;
-	-webkit-tap-highlight-color: transparent;
-}
-.reset-button:hover {
-	background: rgba(255, 255, 255, 0.15);
-}
-.reset-button:active {
-	transition: transform 0.1s ease;
-	transform: scale(0.98);
-}
-input[type=range] {
-	-webkit-appearance: none;
-	appearance: none;
-}
-input[type=range]::-webkit-slider-runnable-track {
-	width: 100%;
-	height: 4px;
-	background: rgba(0, 0, 0, 0.2);
-	border-radius: 3px;
-	border: none;
-}
-input[type=range]::-webkit-slider-thumb {
-	-webkit-appearance: none;
-	appearance: none;
-	width: 12px;
-	height: 12px;
-	border-radius: 50%;
-	background: white;
-	margin-top: -4px;
-	cursor: pointer;
-	box-shadow: 0 0 5px rgba(0, 0, 0, 0.3);
-	transition: transform 0.1s ease, box-shadow 0.1s ease;
-}
-input[type=range]::-webkit-slider-thumb:hover {
-	transform: scale(1.2);
-	box-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
-}
-input[type=range]::-moz-range-track {
-	width: 100%;
-	height: 4px;
-	background: rgba(0, 0, 0, 0.2);
-	border-radius: 3px;
-	border: none;
-}
-input[type=range]::-moz-range-thumb {
-	width: 12px;
-	height: 12px;
-	border-radius: 50%;
-	background: white;
-	border: none;
-	cursor: pointer;
-	box-shadow: 0 0 5px rgba(0, 0, 0, 0.3);
-	transition: transform 0.1s ease, box-shadow 0.1s ease;
-}
-@media (max-width: 768px) {
-	.card {
-		margin: 8px;
-		padding: 8px;
-		gap: 6px;
-	}
-	.left-card {
-		max-width: 175px;
-		font-size: 9px;
-	}
-	#debug {
-		padding: 8px 10px;
-	}
-	.top-ui .card {
-		height: 44px;
-	}
-	#sliders-panel {
-		max-height: 90vh;
-		font-size: 10px;
-	}
-	.slider-container {
-		margin-bottom: 5px;
-	}
-	.reset-button {
-		padding: 12px 10px;
-		font-size: 10px;
-	}
-	.key {
-		padding: 4px 6px;
-	}
-	#menu-toggle {
-		width: 44px;
-		height: 44px;
-		font-size: 24px;
-	}
-	#stats {
-		font-size: 14px;
-		padding: 14px 20px;
-	}
-}
-</style>
+		.slider-container:has(> label > input[type="checkbox"]) {
+			padding-top: 3px;
+			padding-bottom: 3px;
+		}
+		.slider-container:has(> label > input[type="checkbox"]) > label {
+			margin-bottom: 0;
+		}
+		.slider-container input[type="range"] {
+			width: 100%;
+			height: 8px;
+			margin: 0;
+			border-radius: 2px;
+			cursor: pointer;
+			background: transparent;
+		}
+
+		.select-container {
+			margin-bottom: 4px;
+			padding: 4px 8px;
+			border-radius: 8px;
+		}
+		.select-container > label { display: block; margin-bottom: 4px; }
+
+		/* ============================================================
+		   Dropdown
+		   ============================================================ */
+		.dropdown { position: relative; }
+
+		.dropdown-toggle {
+		    font-size: var(--small-font-size);
+			width: 100%;
+			box-sizing: border-box;
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			color: white;
+			line-height: 1.4;
+			padding: 6px 9px;
+			border: none;
+			border-radius: 4px;
+			background: var(--surface);
+			box-shadow: none;
+			cursor: pointer;
+			text-align: left;
+			transition: box-shadow var(--ease-fast), background var(--ease-fast);
+			-webkit-tap-highlight-color: transparent;
+		}
+		.dropdown-toggle:hover { box-shadow: var(--glow-hover); }
+		.dropdown-toggle:focus-visible {
+			outline: none;
+			box-shadow: var(--glow-focus);
+		}
+		.dropdown.open .dropdown-toggle {
+			background: var(--surface-dark);
+			box-shadow: var(--glow-active);
+		}
+
+		.dropdown-label {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			min-width: 0;
+			flex: 1;
+		}
+		.dropdown-chevron {
+			width: 12px;
+			height: 12px;
+			flex-shrink: 0;
+			opacity: 0.8;
+			transition: transform 0.25s ease, opacity var(--ease-fast);
+		}
+		.dropdown.open .dropdown-chevron { transform: rotate(180deg); opacity: 1; }
+
+		/* Closed menu takes no layout space (avoids phantom scrollbar) */
+		.dropdown-menu {
+			display: none;
+			position: absolute;
+			left: 0;
+			right: 0;
+			top: calc(100% + 4px);
+			margin: 0;
+			padding: 4px;
+			list-style: none;
+			border-radius: 6px;
+			background: rgba(30, 30, 30, 1);
+			z-index: 400;
+			max-height: 220px;
+			overflow-y: auto;
+			transform-origin: top center;
+			scrollbar-width: thin;
+			scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+		}
+		.dropdown-menu::-webkit-scrollbar { width: 6px; }
+		.dropdown-menu::-webkit-scrollbar-track { background: transparent; }
+		.dropdown-menu::-webkit-scrollbar-thumb {
+			background: rgba(255, 255, 255, 0.22);
+			border-radius: 3px;
+		}
+
+		.dropdown.open .dropdown-menu {
+			display: block;
+			animation: menuFadeIn 0.16s ease;
+		}
+		.dropdown.drop-up .dropdown-menu {
+			top: auto;
+			bottom: calc(100% + 4px);
+			transform-origin: bottom center;
+		}
+		.dropdown.open.drop-up .dropdown-menu { animation-name: menuFadeInUp; }
+
+		@keyframes menuFadeIn {
+			from { opacity: 0; transform: translateY(-5px) scale(0.98); }
+			to   { opacity: 1; transform: translateY(0)    scale(1);    }
+		}
+		@keyframes menuFadeInUp {
+			from { opacity: 0; transform: translateY(5px)  scale(0.98); }
+			to   { opacity: 1; transform: translateY(0)    scale(1);    }
+		}
+
+		.dropdown-option {
+		    font-size: var(--small-font-size);
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			padding: 7px 8px;
+			border-radius: 4px;
+			color: var(--text-soft);
+			cursor: pointer;
+			outline: none;
+			transition: background 0.14s ease, color 0.14s ease;
+		}
+		.dropdown-option:hover,
+		.dropdown-option:focus-visible {
+			background: var(--surface-item-hover);
+			color: #fff;
+		}
+		.dropdown-option.selected {
+			color: #fff;
+			background: var(--surface-item);
+		}
+		.dropdown-option.selected::after {
+			content: '';
+			width: 5px;
+			height: 9px;
+			border: solid white;
+			border-width: 0 2px 2px 0;
+			transform: rotate(45deg) translateY(-1px);
+			margin-right: 4px;
+			flex-shrink: 0;
+		}
+		.dropdown-option-label {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			min-width: 0;
+		}
+
+		/* ============================================================
+		   Checkbox toggle switch
+		   ============================================================ */
+		input[type="checkbox"] {
+			-webkit-appearance: none;
+			appearance: none;
+			width: 34px;
+			height: 14px;
+			border: none;
+			margin: 0;
+			padding: 0;
+			border-radius: 0;
+			background: transparent;
+			cursor: pointer;
+			position: relative;
+			flex-shrink: 0;
+		}
+		input[type="checkbox"]::after {
+			content: '';
+			position: absolute;
+			left: 0;
+			right: 0;
+			top: 50%;
+			height: 8px;
+			margin-top: -4px;
+			border-radius: 4px;
+			background: var(--surface);
+			transition: background var(--ease-fast);
+		}
+		input[type="checkbox"]::before {
+			content: '';
+			position: absolute;
+			top: 0;
+			left: 0;
+			width: 14px;
+			height: 14px;
+			border-radius: 50%;
+			background: #fff;
+			z-index: 1;
+			transition: transform 0.22s var(--ease-spring);
+		}
+		input[type="checkbox"]:hover::before {
+			box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
+		}
+		input[type="checkbox"]:checked::after { background: rgba(255, 255, 255, 0.5); }
+		input[type="checkbox"]:checked::before { transform: translateX(20px); }
+		input[type="checkbox"]:focus { outline: none; }
+
+		/* ============================================================
+		   Range slider
+		   ============================================================ */
+		input[type=range] {
+			-webkit-appearance: none;
+			appearance: none;
+		}
+		input[type=range]::-webkit-slider-runnable-track {
+			width: 100%;
+			height: 4px;
+			background: var(--surface);
+			border-radius: 3px;
+			border: none;
+		}
+		input[type=range]::-webkit-slider-thumb {
+			-webkit-appearance: none;
+			appearance: none;
+			width: 12px;
+			height: 12px;
+			border-radius: 50%;
+			background: white;
+			margin-top: -4px;
+			cursor: pointer;
+			box-shadow: 0 0 5px rgba(0, 0, 0, 0.4);
+			transition: box-shadow 0.1s ease;
+		}
+		input[type=range]::-webkit-slider-thumb:hover {
+			box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
+		}
+		input[type=range]::-moz-range-track {
+			width: 100%;
+			height: 4px;
+			background: rgba(30, 30, 30, 1);
+			border-radius: 3px;
+			border: none;
+		}
+		input[type=range]::-moz-range-thumb {
+			width: 12px;
+			height: 12px;
+			border-radius: 50%;
+			background: white;
+			border: none;
+			cursor: pointer;
+			box-shadow: 0 0 5px rgba(0, 0, 0, 0.4);
+			transition: box-shadow 0.1s ease;
+		}
+		input[type=range]::-moz-range-thumb:hover {
+			box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
+		}
+
+		/* ============================================================
+		   Reset button
+		   ============================================================ */
+		.reset-button {
+		    font-size: var(--small-font-size);
+			color: white;
+			background: var(--surface);
+			box-shadow: none;
+			border: none;
+			padding: 8px 15px;
+			border-radius: 4px;
+			cursor: pointer;
+			width: 100%;
+			margin-top: 8px;
+			pointer-events: auto;
+			-webkit-tap-highlight-color: transparent;
+			transition: box-shadow var(--ease-fast), background var(--ease-fast);
+		}
+		.reset-button:hover { box-shadow: var(--glow-hover); }
+		.reset-button:active {
+			transition: transform 0.1s ease;
+			transform: scale(0.98);
+		}
+
+		/* ============================================================
+		   Debug card
+		   ============================================================ */
+		.debug-title {
+			color: rgba(255, 255, 255, 0.55);
+			font-size: var(--title-font-size);
+			text-transform: uppercase;
+		}
+
+		/* ============================================================
+		   Responsive
+		   ============================================================ */
+		@media (min-width: 1000px) {
+			.sections-grid {
+				flex-direction: row;
+				gap: 20px;
+				align-items: flex-start;
+			}
+			.sections-col {
+				flex: 1;
+				min-width: 0;
+			}
+			#sliders-panel { min-width: 420px; }
+			.sections-col > .section:first-child > .section-toggle {
+				margin-top: 0;
+				padding-top: 0;
+			}
+		}
+
+		@media (max-width: 768px) {
+			.card { margin: 8px; padding: 8px; gap: 6px; font-size: var(--mobile-small-font-size); }
+			#debug { padding: 8px 10px; }
+			#stats { font-size: var(--mobile-large-font-size); padding: 14px 20px; }
+			.top-ui .card { height: 44px; }
+			#sliders-panel { max-height: calc(100vh - 84px); }
+			.slider-container { margin-bottom: 5px; }
+			.select-container { margin-bottom: 5px; }
+			.section-toggle { font-size: var(--mobile-title-font-size); }
+			.debug-title { font-size: var(--mobile-title-font-size); }
+			.dropdown-toggle { padding: 7px 9px; font-size: var(--mobile-small-font-size); }
+			.dropdown-option { padding: 8px 9px; font-size: var(--mobile-small-font-size); }
+			.dropdown-menu { max-height: 200px; }
+			.reset-button { padding: 12px 10px; font-size: var(--mobile-small-font-size); }
+			.key { padding: 4px 6px; }
+			#menu-toggle { width: 44px; height: 44px; font-size: 24px; }
+		}
+	</style>
 </head>
 <body>
 	<div class="top-ui">
-		<div id="menu-toggle" class="card">👁</div>
+		<button type="button" id="menu-toggle" class="card" aria-label="Toggle settings" title="Toggle settings">
+			<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<line x1="3" y1="6" x2="21" y2="6"/>
+				<circle cx="16" cy="6" r="2.5" fill="currentColor" stroke="none"/>
+				<line x1="3" y1="12" x2="21" y2="12"/>
+				<circle cx="8" cy="12" r="2.5" fill="currentColor" stroke="none"/>
+				<line x1="3" y1="18" x2="21" y2="18"/>
+				<circle cx="14" cy="18" r="2.5" fill="currentColor" stroke="none"/>
+			</svg>
+		</button>
+	</div>
+
+	<div class="left-top-group" id="left-top-group">
 		<div class="card" id="stats">
 			<div class="row">FPS: <span id="fps-counter">60</span></div>
 		</div>
+		<div class="card" id="debug">
+			<div class="debug-title">Debug</div>
+			<div class="debug-body" id="debug-body">
+				<div class="row">Cam pos: <span id="debug-cam">0.00, 0.00, 0.00</span></div>
+				<div class="row">Distance: <span id="debug-distance">5.0</span></div>
+				<div class="row">Device pixel ratio: <span id="debug-dpr">1.0</span></div>
+				<div class="row">Draw buffer: <span id="debug-draw-buffer">1920x1080</span></div>
+				<div class="row">CSS size: <span id="debug-css-size">1920x1080</span></div>
+			</div>
+		</div>
 	</div>
+
 	<div class="card left-card" id="controls">
 		<div class="row"><span class="title">Controls:</span></div>
-		<div class="row"><span class="key">Left click</span>Rotate</div>
+		<div class="row"><span class="key">Left click</span>Orbit</div>
 		<div class="row"><span class="key">Scroll wheel</span>Zoom in / out</div>
-		<div class="row"><span class="key">WASD</span>Move</div>
-		<div class="row"><span class="key">Q/E</span>Up / down</div>
-		<div class="row"><span class="key">Space</span>Center</div>
-		<div class="row"><span class="key">R</span>Reset</div>
-		<div class="row"><span class="key">Touch</span>Rotate / zoom</div>
+		<div class="row"><span class="key">W/S</span>Zoom in / out</div>
+		<div class="row"><span class="key">A/D</span>Orbit left / right</div>
+		<div class="row"><span class="key">Q/E</span>Orbit up / down</div>
+		<div class="row"><span class="key">Space</span>Reset view</div>
+		<div class="row"><span class="key">R</span>Reset all</div>
+		<div class="row"><span class="key">P</span>Toggle UI</div>
+		<div class="row"><span class="key">Touch</span>Orbit / zoom</div>
 	</div>
-	<div class="card left-card" id="debug">
-		<div class="row">Target: <span id="debug-target">0,0,0</span></div>
-		<div class="row">Distance: <span id="debug-dist">5.0</span></div>
-		<div class="row">Pixel ratio: <span id="debug-pixelRatio">1.0</span></div>
-		<div class="row">Res (with PR): <span id="debug-resolution-with-pr">1920x1080</span></div>
-		<div class="row">Res (without PR): <span id="debug-resolution-without-pr">1920x1080</span></div>
-	</div>
+
 	<div class="card right-card" id="sliders-panel">
-		<div class="slider-container">
-			<label>Reflection intensity &ensp;<span class="value" id="reflection-intensity-value">1.00</span></label>
-			<input type="range" id="reflection-intensity" data-config="reflectionIntensity" min="0" max="1" step="0.01" value="1.00">
-		</div>
-		<div class="slider-container">
-			<label>Fresnel coefficient &ensp;<span class="value" id="fresnel-coeff-value">0.50</span></label>
-			<input type="range" id="fresnel-coeff" data-config="fresnelCoeff" min="0" max="1" step="0.01" value="0.50">
-		</div>
-		<div class="slider-container">
-			<label>Reflection blur &ensp;<span class="value" id="roughness-value">0.15</span></label>
-			<input type="range" id="roughness" data-config="roughness" min="0" max="1" step="0.01" value="0.15">
-		</div>
-		<div class="slider-container">
-			<label>Reflection quality &ensp;<span class="value" id="reflection-quality-value">1</span></label>
-			<input type="range" id="reflection-quality" data-config="reflectionQuality" min="1" max="7" step="2" value="1">
-		</div>
-		<div class="slider-container">
-			<label>Raymarching steps &ensp;<span class="value" id="steps-value">120</span></label>
-			<input type="range" id="steps" data-config="steps" min="30" max="300" step="10" value="120">
-		</div>
-		<div class="slider-container">
-			<label>Epsilon &ensp;<span class="value" id="eps-value">0.00010</span></label>
-			<input type="range" id="eps" data-config="eps" min="0" max="100" step="1" value="37">
-		</div>
-		<div class="slider-container">
-			<label>FOV <span class="value" id="fov-value">90.0</span></label>
-			<input type="range" id="fov" data-config="fov" min="60" max="170" step="1" value="90">
-		</div>
-		<div class="slider-container">
-			<label>Fractal iterations &ensp;<span class="value" id="iterations-value">3</span></label>
-			<input type="range" id="iterations" data-config="iterations" min="1" max="10" step="1" value="3">
-		</div>
-		<div class="slider-container">
-			<label>Shape &ensp;<span class="value" id="shape-value">Menger sponge</span></label>
-			<input type="range" id="shape" data-config="shape" min="0" max="6" step="1" value="0">
-		</div>
-		<div class="slider-container">
-			<label>Background &ensp;<span class="value" id="background-value">Gradient</span></label>
-			<input type="range" id="background" data-config="background" min="0" max="3" step="1" value="0">
-		</div>
-		<div class="slider-container">
-			<label style="align-items:center;gap:8px;">
-				<span>Orthographic projection</span>
-				<input type="checkbox" id="orthographic" data-config="orthographic">
-			</label>
+		<div class="sections-grid">
+
+			<div class="sections-col">
+
+				<div class="section section-collapsible open">
+					<button type="button" class="section-toggle" aria-expanded="true">
+						<span>Reflections</span>
+						<svg class="section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+					</button>
+					<div class="section-body">
+						<div class="slider-container">
+							<label style="align-items:center;gap:6px;"><span>Enable reflections</span><input type="checkbox" id="reflections" data-config="reflections" checked></label>
+						</div>
+						<div class="slider-container">
+							<label>Reflection samples &ensp;<span class="value" id="reflection-quality-value">4</span></label>
+							<input type="range" id="reflection-quality" data-config="reflectionQuality" min="1" max="7" step="1" value="4">
+						</div>
+					</div>
+				</div>
+
+				<div class="section section-collapsible open">
+					<button type="button" class="section-toggle" aria-expanded="true">
+						<span>Raymarching</span>
+						<svg class="section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+					</button>
+					<div class="section-body">
+						<div class="slider-container">
+							<label>Steps &ensp;<span class="value" id="steps-value">120</span></label>
+							<input type="range" id="steps" data-config="steps" min="30" max="300" step="10" value="120">
+						</div>
+						<div class="slider-container">
+							<label>Epsilon &ensp;<span class="value" id="eps-value">0.00010</span></label>
+							<input type="range" id="eps" data-config="eps" min="0" max="100" step="1" value="37">
+						</div>
+					</div>
+				</div>
+
+				<div class="section section-collapsible open">
+					<button type="button" class="section-toggle" aria-expanded="true">
+						<span>Geometry</span>
+						<svg class="section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+					</button>
+					<div class="section-body">
+						<div class="slider-container">
+							<label>Fractal iterations &ensp;<span class="value" id="iterations-value">3</span></label>
+							<input type="range" id="iterations" data-config="iterations" min="1" max="10" step="1" value="3">
+						</div>
+						<div class="select-container">
+							<label>Shape</label>
+							<div class="dropdown" id="shape-dropdown">
+								<button type="button" class="dropdown-toggle" aria-haspopup="listbox" aria-expanded="false">
+									<span class="dropdown-label">Menger sponge</span>
+									<svg class="dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+								</button>
+								<ul class="dropdown-menu" role="listbox" aria-label="Fractal shape">
+									<li class="dropdown-option selected" role="option" aria-selected="true" data-value="0"><span class="dropdown-option-label">Menger sponge</span></li>
+									<li class="dropdown-option" role="option" aria-selected="false" data-value="1"><span class="dropdown-option-label">Fractal cube</span></li>
+									<li class="dropdown-option" role="option" aria-selected="false" data-value="2"><span class="dropdown-option-label">Sierpinski tetrahedron</span></li>
+									<li class="dropdown-option" role="option" aria-selected="false" data-value="3"><span class="dropdown-option-label">Point-based tetrahedron</span></li>
+								</ul>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="section section-collapsible open" id="lighting-section">
+					<button type="button" class="section-toggle" aria-expanded="true" aria-controls="lighting-body">
+						<span>Lighting</span>
+						<svg class="section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+					</button>
+					<div class="section-body" id="lighting-body">
+						<div class="slider-container">
+							<label>Sun intensity &ensp;<span class="value" id="sun-intensity-value">1.50</span></label>
+							<input type="range" id="sun-intensity" data-config="sunIntensity" min="0.1" max="1.5" step="0.05" value="1.5">
+						</div>
+						<div class="slider-container">
+							<label>Sun angular size (°) &ensp;<span class="value" id="sun-size-value">2.00</span></label>
+							<input type="range" id="sun-size" data-config="sunAngularSize" min="0" max="100" step="1" value="53">
+						</div>
+						<div class="slider-container">
+							<label>Sky intensity &ensp;<span class="value" id="env-intensity-value">0.50</span></label>
+							<input type="range" id="env-intensity" data-config="envIntensity" min="0" max="0.5" step="0.01" value="0.5">
+						</div>
+					</div>
+				</div>
+
+			</div>
+
+			<div class="sections-col">
+
+				<div class="section section-collapsible open">
+					<button type="button" class="section-toggle" aria-expanded="true">
+						<span>Material</span>
+						<svg class="section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+					</button>
+					<div class="section-body">
+						<div class="slider-container">
+							<label style="align-items:center;gap:6px;"><span>Metallic (conductive)</span><input type="checkbox" id="metallic" data-config="metallic" checked></label>
+						</div>
+						<div class="slider-container">
+							<label>IOR (dielectric only) &ensp;<span class="value" id="ior-value">1.50</span></label>
+							<input type="range" id="ior" data-config="ior" min="1.0" max="2.5" step="0.01" value="1.50">
+						</div>
+						<div class="slider-container">
+							<label>Hue &ensp;<span class="value" id="hue-value">30</span></label>
+							<input type="range" id="hue" data-config="hue" min="0" max="360" step="1" value="30">
+						</div>
+						<div class="slider-container">
+							<label>Saturation &ensp;<span class="value" id="saturation-value">0.11</span></label>
+							<input type="range" id="saturation" data-config="saturation" min="0" max="1" step="0.01" value="0.11">
+						</div>
+						<div class="slider-container">
+							<label>Brightness &ensp;<span class="value" id="brightness-value">0.60</span></label>
+							<input type="range" id="brightness" data-config="brightness" min="0.05" max="1" step="0.01" value="0.60">
+						</div>
+					</div>
+				</div>
+
+				<div class="section section-collapsible open">
+					<button type="button" class="section-toggle" aria-expanded="true">
+						<span>View</span>
+						<svg class="section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+					</button>
+					<div class="section-body">
+						<div class="select-container">
+							<label>Background</label>
+							<div class="dropdown" id="background-dropdown">
+								<button type="button" class="dropdown-toggle" aria-haspopup="listbox" aria-expanded="false">
+									<span class="dropdown-label">Blue</span>
+									<svg class="dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+								</button>
+								<ul class="dropdown-menu" role="listbox" aria-label="Background type">
+									<li class="dropdown-option selected" role="option" aria-selected="true" data-value="0"><span class="dropdown-option-label">Blue</span></li>
+									<li class="dropdown-option" role="option" aria-selected="false" data-value="1"><span class="dropdown-option-label">Nebula</span></li>
+									<li class="dropdown-option" role="option" aria-selected="false" data-value="2"><span class="dropdown-option-label">Solid</span></li>
+									<li class="dropdown-option" role="option" aria-selected="false" data-value="3"><span class="dropdown-option-label">Radial</span></li>
+								</ul>
+							</div>
+						</div>
+						<div class="slider-container">
+							<label>FOV <span class="value" id="fov-value">90.0</span></label>
+							<input type="range" id="fov" data-config="fov" min="60" max="170" step="1" value="90">
+						</div>
+						<div class="slider-container">
+							<label style="align-items:center;gap:6px;"><span>Orthographic projection</span><input type="checkbox" id="orthographic" data-config="orthographic"></label>
+						</div>
+					</div>
+				</div>
+
+				<div class="section section-collapsible open">
+					<button type="button" class="section-toggle" aria-expanded="true">
+						<span>Panels</span>
+						<svg class="section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+					</button>
+					<div class="section-body">
+						<div class="slider-container">
+							<label style="align-items:center;gap:6px;"><span>Show debug info</span><input type="checkbox" id="debug-toggle"></label>
+						</div>
+						<div class="slider-container">
+							<label style="align-items:center;gap:6px;"><span>Show FPS</span><input type="checkbox" id="show-fps"></label>
+						</div>
+						<div class="slider-container">
+							<label style="align-items:center;gap:6px;"><span>Show controls</span><input type="checkbox" id="show-controls" checked></label>
+						</div>
+					</div>
+				</div>
+
+			</div>
+
 		</div>
 		<button class="reset-button" id="reset-sliders">Reset settings</button>
 	</div>
+
 	<script type="importmap">
-		{
-			"imports": {
-				"three": "https://unpkg.com/three@0.128.0/build/three.module.js  "
-			}
-		}
+		{ "imports": { "three": "https://unpkg.com/three@0.128.0/build/three.module.js" } }
 	</script>
 	<script type="module">
 		import * as THREE from 'three';
@@ -391,144 +865,223 @@ input[type=range]::-moz-range-thumb {
 		const menuToggle = document.getElementById('menu-toggle');
 		const slidersPanel = document.getElementById('sliders-panel');
 		const controlsPanel = document.getElementById('controls');
-		const debugPanel = document.getElementById('debug');
+		const leftTopGroup = document.getElementById('left-top-group');
 		const fpsCounter = document.getElementById('fps-counter');
+		const statsCard = document.getElementById('stats');
+
 		function toggleSettingsPanel() {
 			const isVisible = slidersPanel.classList.contains('visible');
 			slidersPanel.classList.toggle('visible', !isVisible);
 			controlsPanel.classList.toggle('visible', !isVisible);
-			debugPanel.classList.toggle('visible', !isVisible);
+			leftTopGroup.classList.toggle('visible', !isVisible);
+			menuToggle.classList.toggle('active', !isVisible);
 		}
 		menuToggle.addEventListener('click', toggleSettingsPanel);
-		menuToggle.addEventListener('touchstart', (e) => {
-			e.preventDefault();
-			toggleSettingsPanel();
+
+		document.querySelectorAll('.section-toggle').forEach(btn => {
+			btn.addEventListener('click', (e) => {
+				e.stopPropagation();
+				const block = btn.closest('.section-collapsible');
+				const open = block.classList.toggle('open');
+				btn.setAttribute('aria-expanded', String(open));
+			});
 		});
+
+		const debugToggle = document.getElementById('debug-toggle');
+		const debugCard = document.getElementById('debug');
+		debugToggle.addEventListener('change', () => {
+			debugCard.style.display = debugToggle.checked ? '' : 'none';
+		});
+
+		const showFpsToggle = document.getElementById('show-fps');
+		showFpsToggle.addEventListener('change', () => {
+			statsCard.style.display = showFpsToggle.checked ? '' : 'none';
+		});
+
+		const showControlsToggle = document.getElementById('show-controls');
+		showControlsToggle.addEventListener('change', () => {
+			controlsPanel.style.display = showControlsToggle.checked ? '' : 'none';
+		});
+
+		debugToggle.checked = false;
+		debugCard.style.display = 'none';
+		showFpsToggle.checked = false;
+		statsCard.style.display = 'none';
+		showControlsToggle.checked = true;
+		controlsPanel.style.display = '';
+
+		function updateColorPreview(cfg) {
+			// Свотч удалён — превью больше не требуется.
+		}
+
+		function hsvToRgb(h, s, v) {
+			const f = n => {
+				const k = (n + h / 60) % 6;
+				return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+			};
+			return [f(5), f(3), f(1)];
+		}
+
+		class Dropdown {
+			constructor(rootId, onChange) {
+				this.root = document.getElementById(rootId);
+				if (!this.root) return;
+				this.onChange = onChange;
+				this.toggle = this.root.querySelector('.dropdown-toggle');
+				this.labelEl = this.root.querySelector('.dropdown-label');
+				this.menu = this.root.querySelector('.dropdown-menu');
+				this.options = Array.from(this.menu.querySelectorAll('.dropdown-option'));
+
+				const selected = this.options.find(o => o.classList.contains('selected')) || this.options[0];
+				this.options.forEach(o => {
+					o.classList.remove('selected');
+					o.setAttribute('aria-selected', 'false');
+				});
+				selected.classList.add('selected');
+				selected.setAttribute('aria-selected', 'true');
+				this.value = selected.dataset.value;
+				this.labelEl.textContent = selected.textContent.trim();
+
+				this._bind();
+			}
+			getValue() { return this.value; }
+			setValue(v, emit) {
+				const opt = this.options.find(o => o.dataset.value === String(v));
+				if (!opt) return;
+				this.options.forEach(o => {
+					o.classList.remove('selected');
+					o.setAttribute('aria-selected', 'false');
+				});
+				opt.classList.add('selected');
+				opt.setAttribute('aria-selected', 'true');
+				this.value = opt.dataset.value;
+				this.labelEl.textContent = opt.textContent.trim();
+				if (emit && this.onChange) this.onChange(this.value);
+			}
+			_bind() {
+				this.toggle.addEventListener('click', (e) => {
+					e.stopPropagation();
+					if (this.root.classList.contains('open')) this.close();
+					else this.open();
+				});
+				this.toggle.addEventListener('keydown', (e) => {
+					if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+						e.preventDefault();
+						this.open();
+						const sel = this.options.find(o => o.classList.contains('selected')) || this.options[0];
+						sel.focus();
+					} else if (e.key === 'Escape') {
+						this.close();
+					}
+				});
+				this.options.forEach((opt, idx) => {
+					opt.tabIndex = -1;
+					opt.addEventListener('click', (e) => {
+						e.stopPropagation();
+						this.setValue(opt.dataset.value, true);
+						this.close();
+						this.toggle.focus();
+					});
+					opt.addEventListener('keydown', (e) => {
+						if (e.key === 'Enter' || e.key === ' ') {
+							e.preventDefault();
+							this.setValue(opt.dataset.value, true);
+							this.close();
+							this.toggle.focus();
+						} else if (e.key === 'ArrowDown') {
+							e.preventDefault();
+							(this.options[idx + 1] || this.options[0]).focus();
+						} else if (e.key === 'ArrowUp') {
+							e.preventDefault();
+							(this.options[idx - 1] || this.options[this.options.length - 1]).focus();
+						} else if (e.key === 'Escape') {
+							this.close();
+							this.toggle.focus();
+						} else if (e.key === 'Tab') {
+							this.close();
+						}
+					});
+				});
+				this._docClick = (e) => {
+					if (!this.root.contains(e.target)) this.close();
+				};
+				document.addEventListener('click', this._docClick, true);
+				this.root.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+				if (slidersPanel) slidersPanel.addEventListener('scroll', () => this.close(), { passive: true });
+			}
+			open() {
+				if (Dropdown.current && Dropdown.current !== this) Dropdown.current.close();
+				Dropdown.current = this;
+
+				// Меню в закрытом состоянии display: none — на время замера
+				// показываем его невидимым, чтобы scrollHeight был корректным.
+				const menuStyle = this.menu.style;
+				menuStyle.display = 'block';
+				menuStyle.visibility = 'hidden';
+				const menuH = Math.min(this.menu.scrollHeight + 10, 230);
+				menuStyle.display = '';
+				menuStyle.visibility = '';
+
+				const rect = this.toggle.getBoundingClientRect();
+				const panelRect = slidersPanel ? slidersPanel.getBoundingClientRect() : { bottom: window.innerHeight, top: 0 };
+				const spaceBelow = panelRect.bottom - rect.bottom - 12;
+				const spaceAbove = rect.top - panelRect.top - 12;
+				this.root.classList.toggle('drop-up', spaceBelow < menuH && spaceAbove > spaceBelow);
+
+				this.root.classList.add('open');
+				this.toggle.setAttribute('aria-expanded', 'true');
+			}
+			close() {
+				this.root.classList.remove('open', 'drop-up');
+				this.toggle.setAttribute('aria-expanded', 'false');
+				if (Dropdown.current === this) Dropdown.current = null;
+			}
+		}
+		Dropdown.current = null;
+
 		class ConfigManager {
 			constructor() {
 				this.schema = {
-					reflectionIntensity: {
-						type: 'float',
-						default: 1,
-						elementId: 'reflection-intensity',
-						displayId: 'reflection-intensity-value'
-					},
-					roughness: {
-						type: 'float',
-						default: 0.15,
-						elementId: 'roughness',
-						displayId: 'roughness-value'
-					},
-					reflectionQuality: {
-						type: 'int',
-						default: 1,
-						elementId: 'reflection-quality',
-						displayId: 'reflection-quality-value'
-					},
-					steps: {
-						type: 'int',
-						default: 120,
-						elementId: 'steps',
-						displayId: 'steps-value'
-					},
-					eps: {
-						type: 'float',
-						default: 0.0001,
-						elementId: 'eps',
-						displayId: 'eps-value',
-						logarithmic: true,
-						logMin: 0.00001,
-						logMax: 0.005
-					},
-					fov: {
-						type: 'float',
-						default: 90.0,
-						elementId: 'fov',
-						displayId: 'fov-value'
-					},
-					ambientBrightness: {
-						type: 'float',
-						default: 0,
-						elementId: 'ambient-brightness',
-						displayId: 'ambient-brightness-value'
-					},
-					iterations: {
-						type: 'int',
-						default: 3,
-						elementId: 'iterations',
-						displayId: 'iterations-value'
-					},
-					shape: {
-						type: 'int',
-						default: 0,
-						elementId: 'shape',
-						displayId: 'shape-value'
-					},
-					background: {
-						type: 'int',
-						default: 0,
-						elementId: 'background',
-						displayId: 'background-value'
-					},
-					orthographic: {
-						type: 'boolean',
-						default: false,
-						elementId: 'orthographic',
-						displayId: null
-					},
-// NEW: Fresnel coefficient (0 = no effect, 1 = full effect)
-					fresnelCoeff: {
-						type: 'float',
-						default: 0.5,
-						elementId: 'fresnel-coeff',
-						displayId: 'fresnel-coeff-value'
-					}
+					metallic: { type: 'boolean', default: true, elementId: 'metallic', displayId: null },
+					ior: { type: 'float', default: 1.5, elementId: 'ior', displayId: 'ior-value' },
+					hue: { type: 'int', default: 30, elementId: 'hue', displayId: 'hue-value' },
+					saturation: { type: 'float', default: 0.11, elementId: 'saturation', displayId: 'saturation-value' },
+					brightness: { type: 'float', default: 0.60, elementId: 'brightness', displayId: 'brightness-value' },
+					sunIntensity: { type: 'float', default: 1.5, elementId: 'sun-intensity', displayId: 'sun-intensity-value' },
+					sunAngularSize: { type: 'float', default: 0.0349, elementId: 'sun-size', displayId: 'sun-size-value', logarithmic: true, logMin: 0.005, logMax: 0.5, displayInDegrees: true },
+					envIntensity: { type: 'float', default: 0.5, elementId: 'env-intensity', displayId: 'env-intensity-value' },
+					reflections: { type: 'boolean', default: true, elementId: 'reflections', displayId: null },
+					reflectionQuality: { type: 'int', default: 4, elementId: 'reflection-quality', displayId: 'reflection-quality-value' },
+					steps: { type: 'int', default: 120, elementId: 'steps', displayId: 'steps-value' },
+					eps: { type: 'float', default: 0.0001, elementId: 'eps', displayId: 'eps-value', logarithmic: true, logMin: 0.00001, logMax: 0.005 },
+					fov: { type: 'float', default: 90.0, elementId: 'fov', displayId: 'fov-value' },
+					iterations: { type: 'int', default: 3, elementId: 'iterations', displayId: 'iterations-value' },
+					shape: { type: 'enum', default: 0, elementId: 'shape-dropdown' },
+					background: { type: 'enum', default: 0, elementId: 'background-dropdown' },
+					orthographic: { type: 'boolean', default: false, elementId: 'orthographic', displayId: null }
 				};
 				this.values = {};
-				this.shapeNames = ['Menger sponge', 'Fractal cube', 'Tetrahedron', 'Octahedron', 'Tetrahedron with cutout', 'Sierpinski tetrahedron', 'Point-based tetrahedron'];
-				this.backgroundNames = ['Gradient', 'Nebula', 'Solid', 'Radial'];
+				this.dropdowns = {};
 				this.loadFromDOM();
 				return new Proxy(this, {
-					get: (target, prop) => prop in target.values ? target.values[prop] : target[prop],
-					set: (target, prop, value) => {
-						if (prop in target.schema) {
-							target.set(prop, value);
-							return true;
-						}
-						target[prop] = value;
-						return true;
-					}
+					get: (t, p) => p in t.values ? t.values[p] : t[p],
+					set: (t, p, v) => { if (p in t.schema) { t.set(p, v); return true; } t[p] = v; return true; }
 				});
 			}
-			getLogValue(sliderValue, min, max) {
-				const ratio = sliderValue / 100;
-				return min * Math.pow(max / min, ratio);
-			}
-			getSliderValue(actualValue, min, max) {
-				const ratio = Math.log(actualValue / min) / Math.log(max / min);
-				return Math.round(ratio * 100);
-			}
+			getLogValue(sv, mn, mx) { return mn * Math.pow(mx / mn, sv / 100); }
+			getSliderValue(av, mn, mx) { return Math.round((Math.log(av / mn) / Math.log(mx / mn)) * 100); }
 			loadFromDOM() {
 				for (const [key, config] of Object.entries(this.schema)) {
-					const element = config.elementId ? document.getElementById(config.elementId) : null;
-					if (element) {
-						if (config.logarithmic) {
-							const sliderVal = parseFloat(element.value);
-							this.values[key] = this.getLogValue(sliderVal, config.logMin, config.logMax);
-						} else if (config.type === 'boolean') {
-							this.values[key] = element.checked;
-						} else {
-							switch (config.type) {
-							case 'float':
-								this.values[key] = parseFloat(element.value);
-								break;
-							case 'int':
-								this.values[key] = parseInt(element.value);
-								break;
-							default:
-								this.values[key] = element.value;
-							}
-						}
+					if (config.type === 'enum') {
+						this.values[key] = config.default;
+						continue;
+					}
+					const el = config.elementId ? document.getElementById(config.elementId) : null;
+					if (el) {
+						if (config.logarithmic) this.values[key] = this.getLogValue(parseFloat(el.value), config.logMin, config.logMax);
+						else if (config.type === 'boolean') this.values[key] = el.checked;
+						else if (config.type === 'int') this.values[key] = parseInt(el.value);
+						else this.values[key] = parseFloat(el.value);
 					} else {
 						this.values[key] = config.default;
 					}
@@ -536,7 +1089,6 @@ input[type=range]::-moz-range-thumb {
 			}
 			set(key, value) {
 				if (!(key in this.schema)) return false;
-				const config = this.schema[key];
 				this.values[key] = value;
 				this.updateDOM(key);
 				if (this.onChange) this.onChange(key, this.values[key]);
@@ -545,196 +1097,198 @@ input[type=range]::-moz-range-thumb {
 			updateDOM(key) {
 				const config = this.schema[key];
 				const value = this.values[key];
-				if (key === 'shape') {
-					if (config.displayId) {
-						const display = document.getElementById(config.displayId);
-						if (display) display.textContent = this.shapeNames[value];
-					}
+				if (config.type === 'enum') {
+					const dd = this.dropdowns[key];
+					if (dd) dd.setValue(value, false);
+					return;
+				}
+				if (config.type === 'boolean') {
 					if (config.elementId) {
-						const element = document.getElementById(config.elementId);
-						if (element) element.value = value;
-					}
-				} else if (key === 'background') {
-					if (config.displayId) {
-						const display = document.getElementById(config.displayId);
-						if (display) display.textContent = this.backgroundNames[value];
-					}
-					if (config.elementId) {
-						const element = document.getElementById(config.elementId);
-						if (element) element.value = value;
-					}
-				} else if (config.type === 'boolean') {
-					if (config.elementId) {
-						const element = document.getElementById(config.elementId);
-						if (element) element.checked = value;
+						const el = document.getElementById(config.elementId);
+						if (el) el.checked = value;
 					}
 				} else {
 					if (config.elementId) {
-						const element = document.getElementById(config.elementId);
-						if (element) {
-							if (config.logarithmic) {
-								element.value = this.getSliderValue(value, config.logMin, config.logMax);
-							} else {
-								element.value = value;
-							}
-						}
+						const el = document.getElementById(config.elementId);
+						if (el) el.value = config.logarithmic ? this.getSliderValue(value, config.logMin, config.logMax) : value;
 					}
 					if (config.displayId) {
-						const display = document.getElementById(config.displayId);
-						if (display) {
-							if (key === 'reflectionQuality' || key === 'iterations' || key === 'shape' || key === 'background') {
-								display.textContent = Math.round(value);
-							} else {
-								display.textContent = config.type === 'int' ? value : value.toFixed(key === 'eps' ? 5 : 2);
-							}
+						const d = document.getElementById(config.displayId);
+						if (d) {
+							if (key === 'reflectionQuality' || key === 'iterations') d.textContent = Math.round(value);
+							else if (key === 'hue') d.textContent = Math.round(value);
+							else if (config.displayInDegrees) d.textContent = (value * 180 / Math.PI).toFixed(2);
+							else d.textContent = config.type === 'int' ? value : value.toFixed(key === 'eps' ? 5 : 2);
 						}
 					}
 				}
 			}
-			updateAllDOM() {
-				for (const key in this.schema) this.updateDOM(key);
+			updateAllDOM() { for (const k in this.schema) this.updateDOM(k); }
+			resetToDefaults() {
+				for (const [key, config] of Object.entries(this.schema)) this.values[key] = config.default;
+				this.updateAllDOM();
+				if (this.onChange) this.onChange('*', this.values);
 			}
-		resetToDefaults() {
-			for (const [key, config] of Object.entries(this.schema)) {
-				this.values[key] = config.default;
-			}
-			this.updateAllDOM();
-			if (this.onChange) this.onChange('*', this.values);
-		}
-		bindSliders() {
-			for (const [key, config] of Object.entries(this.schema)) {
-				if (config.elementId) {
-					const element = document.getElementById(config.elementId);
-					if (element) {
-						const eventType = config.type === 'boolean' ? 'change' : 'input';
-						element.addEventListener(eventType, (e) => {
-							let newValue;
-							if (config.logarithmic) {
-								const sliderVal = parseFloat(e.target.value);
-								newValue = this.getLogValue(sliderVal, config.logMin, config.logMax);
-							} else if (config.type === 'boolean') {
-								newValue = e.target.checked;
-							} else if (config.type === 'int') {
-								newValue = parseInt(e.target.value);
-							} else {
-								newValue = parseFloat(e.target.value);
-							}
-							this.values[key] = newValue;
-							this.updateDOM(key);
+			bindSliders() {
+				for (const [key, config] of Object.entries(this.schema)) {
+					if (config.type === 'enum') {
+						const dd = new Dropdown(config.elementId, (val) => {
+							this.values[key] = parseInt(val);
 							if (this.onChange) this.onChange(key, this.values[key]);
 							requestRender();
 						});
-						element.addEventListener('touchstart', (e) => e.stopPropagation());
+						this.dropdowns[key] = dd;
+						this.values[key] = parseInt(dd.getValue());
+						continue;
+					}
+					if (config.elementId) {
+						const el = document.getElementById(config.elementId);
+						if (el) {
+							const evt = config.type === 'boolean' ? 'change' : 'input';
+							el.addEventListener(evt, (e) => {
+								let nv;
+								if (config.logarithmic) nv = this.getLogValue(parseFloat(e.target.value), config.logMin, config.logMax);
+								else if (config.type === 'boolean') nv = e.target.checked;
+								else if (config.type === 'int') nv = parseInt(e.target.value);
+								else nv = parseFloat(e.target.value);
+								this.values[key] = nv;
+								this.updateDOM(key);
+								if (this.onChange) this.onChange(key, this.values[key]);
+								requestRender();
+							});
+							el.addEventListener('touchstart', (e) => e.stopPropagation());
+						}
 					}
 				}
+				document.getElementById('reset-sliders').addEventListener('click', () => { this.resetToDefaults(); requestRender(); });
 			}
-			document.getElementById('reset-sliders').addEventListener('click', () => {
-				this.resetToDefaults();
-				requestRender();
-			});
-			document.getElementById('reset-sliders').addEventListener('touchstart', (e) => {
-				e.preventDefault();
-				this.resetToDefaults();
-				requestRender();
-			});
 		}
-	}
-	const cameraState = {
-		target: new THREE.Vector3(0, 0, 0),
-		distance: 5.0,
-		yaw: 0.8,
-		pitch: 0.4,
-		getPosition: function() {
-			return new THREE.Vector3(
-				this.target.x + Math.sin(this.yaw) * Math.cos(this.pitch) * this.distance,
-				this.target.y + Math.sin(this.pitch) * this.distance,
-				this.target.z + Math.cos(this.yaw) * Math.cos(this.pitch) * this.distance
+
+		const cameraState = {
+			target: new THREE.Vector3(0, 0, 0),
+			distance: 5.0,
+			yaw: 0.8,
+			pitch: 0.4,
+			getPosition: function() {
+				return new THREE.Vector3(
+					this.target.x + Math.sin(this.yaw) * Math.cos(this.pitch) * this.distance,
+					this.target.y + Math.sin(this.pitch) * this.distance,
+					this.target.z + Math.cos(this.yaw) * Math.cos(this.pitch) * this.distance
 				);
-		},
-		updateDebug: function() {
-			document.getElementById('debug-target').textContent =
-		`${this.target.x.toFixed(2)}, ${this.target.y.toFixed(2)}, ${this.target.z.toFixed(2)}`;
-		document.getElementById('debug-dist').textContent = this.distance.toFixed(2);
-		const pixelRatio = renderer.getPixelRatio();
-		document.getElementById('debug-pixelRatio').textContent = pixelRatio.toFixed(1);
-		document.getElementById('debug-resolution-with-pr').textContent =
-	`${renderer.domElement.width}x${renderer.domElement.height}`;
-	const widthWithoutPR = Math.round(renderer.domElement.width / pixelRatio);
-	const heightWithoutPR = Math.round(renderer.domElement.height / pixelRatio);
-	document.getElementById('debug-resolution-without-pr').textContent =
-`${widthWithoutPR}x${heightWithoutPR}`;
-}
-};
-function requestRender() {
-	if (!renderRequested) {
-		renderRequested = true;
-		requestAnimationFrame(doRender);
-	}
-}
-function doRender() {
-	renderRequested = false;
-	const now = performance.now();
-	frameTimes.push(now);
-	const cutoff = now - FPS_WINDOW_MS;
-	while (frameTimes.length > 0 && frameTimes[0] < cutoff) {
-		frameTimes.shift();
-	}
-	if (now - lastFpsUpdate >= FPS_UPDATE_INTERVAL_MS) {
-		if (frameTimes.length > 1) {
-			const totalTime = frameTimes[frameTimes.length - 1] - frameTimes[0];
-			const frameCount = frameTimes.length - 1;
-			if (totalTime > 0) {
-				fps = Math.round((frameCount / totalTime) * 1000);
+			},
+			updateDebug: function() {
+				const pos = this.getPosition();
+				document.getElementById('debug-cam').textContent =
+					`${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}`;
+				document.getElementById('debug-distance').textContent = this.distance.toFixed(2);
+
+				const pr = renderer.getPixelRatio();
+				document.getElementById('debug-dpr').textContent = pr.toFixed(2);
+				document.getElementById('debug-draw-buffer').textContent =
+					`${renderer.domElement.width}×${renderer.domElement.height}`;
+				document.getElementById('debug-css-size').textContent =
+					`${Math.round(renderer.domElement.width / pr)}×${Math.round(renderer.domElement.height / pr)}`;
 			}
+		};
+
+		const keys = { KeyW: false, KeyA: false, KeyS: false, KeyD: false, KeyQ: false, KeyE: false };
+
+		function updateFromKeys(dt) {
+			const t = Math.min(dt, 50) * 0.001;
+			const zoomSpeed = 3.0 * t;
+			const orbitSpeed = 1.0 * t;
+			let changed = false;
+
+			if (keys.KeyW) { cameraState.distance = Math.max(1.5, cameraState.distance - zoomSpeed); changed = true; }
+			if (keys.KeyS) { cameraState.distance = Math.min(20.0, cameraState.distance + zoomSpeed); changed = true; }
+			if (keys.KeyA) { cameraState.yaw += orbitSpeed; changed = true; }
+			if (keys.KeyD) { cameraState.yaw -= orbitSpeed; changed = true; }
+			if (keys.KeyQ) { cameraState.pitch = Math.min(1.4, cameraState.pitch + orbitSpeed); changed = true; }
+			if (keys.KeyE) { cameraState.pitch = Math.max(-1.4, cameraState.pitch - orbitSpeed); changed = true; }
+
+			if (changed) cameraState.updateDebug();
+			return changed;
 		}
-		fpsCounter.textContent = fps;
-		lastFpsUpdate = now;
-	}
-	lastRenderTime = now;
-	accumulatedTime += 0.016;
-	material.uniforms.u_time.value = accumulatedTime;
-	material.uniforms.u_cameraPos.value.copy(cameraState.getPosition());
-	material.uniforms.u_cameraTarget.value.copy(cameraState.target);
-	renderer.render(scene, camera);
-}
-function init() {
-	scene = new THREE.Scene();
-	camera = new THREE.PerspectiveCamera(-1, window.innerWidth / window.innerHeight, 1, -1, 0.1, 10);
-	camera.position.z = 1;
-	renderer = new THREE.WebGLRenderer({ antialias: true });
-	renderer.setSize(window.innerWidth, window.innerHeight);
-	renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-	document.body.appendChild(renderer.domElement);
-	const config = new ConfigManager();
-	material = new THREE.ShaderMaterial({
-		uniforms: {
-			u_pixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
-			u_resolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
-			u_time: { value: 0 },
-			u_cameraPos: { value: cameraState.getPosition() },
-			u_cameraTarget: { value: cameraState.target.clone() },
-			u_cameraUp: { value: new THREE.Vector3(0, 1, 0) },
-			u_ambientColor: { value: new THREE.Vector3(0.2, 0.3, 0.5) },
-			u_ambientBrightness: { value: config.ambientBrightness },
-			u_reflectionIntensity: { value: config.reflectionIntensity },
-			u_roughness: { value: config.roughness },
-			u_reflectionQuality: { value: config.reflectionQuality },
-			u_params: { value: new THREE.Vector4(config.steps, 60.0, config.eps, config.fov) },
-			u_iterations: { value: config.iterations },
-			u_shape: { value: config.shape },
-			u_background: { value: config.background },
-			u_orthographic: { value: config.orthographic ? 1.0 : 0.0 },
-// NEW uniform for Fresnel coefficient
-			u_fresnelCoeff: { value: config.fresnelCoeff }
-		},
-		vertexShader: `
+
+		let lastFrameTime = performance.now();
+
+		function requestRender() {
+			if (!renderRequested) { renderRequested = true; requestAnimationFrame(doRender); }
+		}
+		function doRender() {
+			renderRequested = false;
+			const now = performance.now();
+			const dt = Math.min(now - lastFrameTime, 50);
+			lastFrameTime = now;
+
+			frameTimes.push(now);
+			const cutoff = now - FPS_WINDOW_MS;
+			while (frameTimes.length > 0 && frameTimes[0] < cutoff) frameTimes.shift();
+			if (now - lastFpsUpdate >= FPS_UPDATE_INTERVAL_MS) {
+				if (frameTimes.length > 1) {
+					const tt = frameTimes[frameTimes.length-1] - frameTimes[0];
+					const fc = frameTimes.length - 1;
+					if (tt > 0) fps = Math.round((fc / tt) * 1000);
+				}
+				fpsCounter.textContent = fps;
+				lastFpsUpdate = now;
+			}
+			lastRenderTime = now;
+			accumulatedTime += dt * 0.001;
+
+			const moving = updateFromKeys(dt);
+
+			material.uniforms.u_time.value = accumulatedTime;
+			material.uniforms.u_cameraPos.value.copy(cameraState.getPosition());
+			material.uniforms.u_cameraTarget.value.copy(cameraState.target);
+			renderer.render(scene, camera);
+
+			if (moving) requestRender();
+		}
+
+		function init() {
+			scene = new THREE.Scene();
+			camera = new THREE.PerspectiveCamera(45, window.innerWidth/window.innerHeight, 0.1, 10);
+			camera.position.z = 1;
+			renderer = new THREE.WebGLRenderer({ antialias: true });
+			renderer.setSize(window.innerWidth, window.innerHeight);
+			renderer.setPixelRatio(window.devicePixelRatio || 1);
+			document.body.appendChild(renderer.domElement);
+
+			const config = new ConfigManager();
+			const initialAlbedo = hsvToRgb(config.hue, config.saturation, config.brightness);
+			updateColorPreview(config);
+
+			material = new THREE.ShaderMaterial({
+				uniforms: {
+					u_pixelRatio: { value: window.devicePixelRatio || 1 },
+					u_resolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+					u_time: { value: 0 },
+					u_cameraPos: { value: cameraState.getPosition() },
+					u_cameraTarget: { value: cameraState.target.clone() },
+					u_cameraUp: { value: new THREE.Vector3(0,1,0) },
+					u_metallic: { value: config.metallic ? 1.0 : 0.0 },
+					u_ior: { value: config.ior },
+					u_albedo: { value: new THREE.Vector3(initialAlbedo[0], initialAlbedo[1], initialAlbedo[2]) },
+					u_sunIntensity: { value: config.sunIntensity },
+					u_sunAngularSize: { value: config.sunAngularSize },
+					u_envIntensity: { value: config.envIntensity },
+					u_reflectionsEnabled: { value: config.reflections ? 1.0 : 0.0 },
+					u_reflectionQuality: { value: config.reflectionQuality },
+					u_params: { value: new THREE.Vector4(config.steps, 60.0, config.eps, config.fov) },
+					u_iterations: { value: config.iterations },
+					u_shape: { value: config.shape },
+					u_background: { value: config.background },
+					u_orthographic: { value: config.orthographic ? 1.0 : 0.0 }
+				},
+				vertexShader: `
 varying vec2 vUv;
 void main() {
-vUv = uv;
-gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+	vUv = uv;
+	gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
-			`,
-			fragmentShader: `
+				`,
+				fragmentShader: `
 precision highp float;
 varying vec2 vUv;
 uniform float u_pixelRatio;
@@ -743,534 +1297,614 @@ uniform float u_time;
 uniform vec3 u_cameraPos;
 uniform vec3 u_cameraTarget;
 uniform vec3 u_cameraUp;
-uniform vec3 u_ambientColor;
-uniform float u_ambientBrightness;
-uniform float u_reflectionIntensity;
-uniform float u_roughness;
+uniform float u_metallic;
+uniform float u_ior;
+uniform vec3 u_albedo;
+uniform float u_sunIntensity;
+uniform float u_sunAngularSize;
+uniform float u_envIntensity;
+uniform float u_reflectionsEnabled;
 uniform int u_reflectionQuality;
 uniform vec4 u_params;
 uniform float u_iterations;
 uniform int u_shape;
 uniform int u_background;
 uniform float u_orthographic;
-// NEW uniform for Fresnel coefficient
-uniform float u_fresnelCoeff;
+
 const float PI = 3.14159265359;
-const int MAX_REFLECTIONS = 1;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float hash(vec3 p) { return hash(p.xy + hash(p.zx) * 31.0); }
+const float GOLDEN_ANGLE = 2.39996323;
+const float ROUGHNESS = 0.08;
+
+const vec3 SUN_DIR = normalize(vec3(1.0, 1.0, 0.4));
+const vec3 SUN_COLOR = vec3(1.0, 0.92, 0.78);
+
+float iorToF0(float n) {
+	float t = (n - 1.0) / (n + 1.0);
+	return t * t;
+}
+vec3 materialF0() {
+	return mix(vec3(iorToF0(u_ior)), u_albedo, u_metallic);
+}
+
 float sdBox(vec3 p, vec3 b) {
-vec3 q = abs(p) - b;
-return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+	vec3 q = abs(p) - b;
+	return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
 }
 float sdCross(vec3 p) {
-float da = max(abs(p.x), abs(p.y));
-float db = max(abs(p.y), abs(p.z));
-float dc = max(abs(p.z), abs(p.x));
-return min(da, min(db, dc)) - 1.0;
-}
-float plane(vec3 p, vec3 c, vec3 n) {
-return dot(p - c, n);
+	float da = max(abs(p.x), abs(p.y));
+	float db = max(abs(p.y), abs(p.z));
+	float dc = max(abs(p.z), abs(p.x));
+	return min(da, min(db, dc)) - 1.0;
 }
 float tetrahedron(vec3 point, float s) {
-return (max(
-abs(point.x + point.y) - point.z,
-abs(point.x - point.y) + point.z
-) - s) / sqrt(3.);
-}
-float octahedron(vec3 p, float s) {
-p = abs(p);
-float m = p.x + p.y + p.z - s;
-vec3 q;
-if (3.0 * p.x < m) q = p.xyz;
-else if (3.0 * p.y < m) q = p.yzx;
-else if (3.0 * p.z < m) q = p.zxy;
-else return m * 0.57735027;
-float k = clamp(0.5 * (q.z - q.y + s), 0.0, s);
-return length(vec3(q.x, q.y - s + k, q.z - k));
-}
-float tetrahedron2(vec3 p) {
-return max(tetrahedron(p, 1.0), -octahedron(p, 1.0 + 1e-3));
+	return (max(abs(point.x + point.y) - point.z, abs(point.x - point.y) + point.z) - s) / sqrt(3.);
 }
 const vec3[] vertices = vec3[](
-vec3(1.0, 1.0, 1.0),
-vec3(-1.0, 1.0, -1.0),
-vec3(-1.0, -1.0, 1.0),
-vec3(1.0, -1.0, -1.0));
+	vec3(1.0, 1.0, 1.0),
+	vec3(-1.0, 1.0, -1.0),
+	vec3(-1.0, -1.0, 1.0),
+	vec3(1.0, -1.0, -1.0));
 vec3 fold(vec3 point, vec3 pointOnPlane, vec3 planeNormal) {
-float distToPlane = dot(point - pointOnPlane, planeNormal);
-distToPlane = min(distToPlane, 0.0);
-return point - 2.0 * distToPlane * planeNormal;
+	float distToPlane = dot(point - pointOnPlane, planeNormal);
+	distToPlane = min(distToPlane, 0.0);
+	return point - 2.0 * distToPlane * planeNormal;
 }
 float sdSierpinski(vec3 point) {
-float scale = 1.0;
-int maxIter = int(u_iterations);
-for (int i = 0; i < 10; i++) {
-if (i >= maxIter) break;
-point -= vertices[0];
-point *= 2.0;
-point += vertices[0];
-scale *= 2.0;
-for (int i = 1; i <= 3; i++) {
-vec3 normal = normalize(vertices[0] - vertices[i]);
-point = fold(point, vertices[i], normal);
-}
-}
-return tetrahedron(point, 1.0) / scale;
+	float scale = 1.0;
+	int maxIter = int(u_iterations);
+	for (int i = 0; i < 10; i++) {
+		if (i >= maxIter) break;
+		point -= vertices[0];
+		point *= 2.0;
+		point += vertices[0];
+		scale *= 2.0;
+		for (int k = 1; k <= 3; k++) {
+			vec3 normal = normalize(vertices[0] - vertices[k]);
+			point = fold(point, vertices[k], normal);
+		}
+	}
+	return tetrahedron(point, 1.0) / scale;
 }
 float sierpinski3(vec3 p) {
-int maxIter = int(u_iterations);
-float Scale = 2.0;
-float Offset = 1.0;
-int n = 0;
-while (n < 10) {
-if (n >= maxIter) break;
-if (p.x + p.y < 0.0) p.xy = -p.yx;
-if (p.x + p.z < 0.0) p.xz = -p.zx;
-if (p.y + p.z < 0.0) p.zy = -p.yz;
-p = p * Scale - Offset * (Scale - 1.0);
-n++;
-}
-return length(p) * pow(Scale, -float(n));
+	int maxIter = int(u_iterations);
+	float Scale = 2.0;
+	float Offset = 1.0;
+	int n = 0;
+	while (n < 10) {
+		if (n >= maxIter) break;
+		if (p.x + p.y < 0.0) p.xy = -p.yx;
+		if (p.x + p.z < 0.0) p.xz = -p.zx;
+		if (p.y + p.z < 0.0) p.zy = -p.yz;
+		p = p * Scale - Offset * (Scale - 1.0);
+		n++;
+	}
+	return length(p) * pow(Scale, -float(n));
 }
 float fracCube(in vec3 p) {
-float d = 1e10;
-float s = 2.0;
-int maxIter = int(u_iterations);
-for (int i = 0; i < 20; i++) {
-if (i >= maxIter) break;
-float v = sdBox(p, vec3(1.0 / s));
-d = min(d, v);
-p = abs(p) - 1.0 / s;
-s *= 2.0;
-}
-return d;
+	float d = 1e10;
+	float s = 2.0;
+	int maxIter = int(u_iterations);
+	for (int i = 0; i < 20; i++) {
+		if (i >= maxIter) break;
+		float v = sdBox(p, vec3(1.0 / s));
+		d = min(d, v);
+		p = abs(p) - 1.0 / s;
+		s *= 2.0;
+	}
+	return d;
 }
 float menger(vec3 p) {
-float d = sdBox(p, vec3(1.0));
-float s = 1.0;
-int maxIter = int(u_iterations);
-for (int m = 0; m < 20; m++) {
-if (m >= maxIter) break;
-vec3 a = mod(p * s, 2.0) - 1.0;
-s *= 3.0;
-vec3 r = 1.0 - 3.0 * abs(a);
-float c = sdCross(r) / s;
-d = max(d, c);
-}
-return d;
+	float d = sdBox(p, vec3(1.0));
+	float s = 1.0;
+	int maxIter = int(u_iterations);
+	for (int m = 0; m < 20; m++) {
+		if (m >= maxIter) break;
+		vec3 a = mod(p * s, 2.0) - 1.0;
+		s *= 3.0;
+		vec3 r = 1.0 - 3.0 * abs(a);
+		float c = sdCross(r) / s;
+		d = max(d, c);
+	}
+	return d;
 }
 float sceneSDF(vec3 p) {
-if (u_shape == 0) return menger(p);
-else if (u_shape == 1) return fracCube(p);
-else if (u_shape == 2) return tetrahedron(p, 1.0);
-else if (u_shape == 3) return octahedron(p, 1.0);
-else if (u_shape == 4) return tetrahedron2(p);
-else if (u_shape == 5) return sdSierpinski(p);
-else return sierpinski3(p);
+	if (u_shape == 0) return menger(p);
+	else if (u_shape == 1) return fracCube(p);
+	else if (u_shape == 2) return sdSierpinski(p);
+	else return sierpinski3(p);
 }
+
 float rayMarch(vec3 ro, vec3 rd, float maxDist, float eps) {
-float depth = 0.0;
-for (int i = 0; i < 150; i++) {
-if (i >= int(u_params.x)) break;
-vec3 p = ro + rd * depth;
-float dist = sceneSDF(p);
-if (dist < eps) return depth;
-depth += dist;
-if (depth > maxDist) return maxDist;
+	float depth = 0.0;
+	float prevDepth = 0.0;
+	float prevDist = 1e10;
+	for (int i = 0; i < 200; i++) {
+		if (i >= int(u_params.x)) break;
+		float dist = sceneSDF(ro + rd * depth);
+		if (dist < eps) {
+			if (dist < 0.0 && prevDist < 1e9 && prevDist > dist) {
+				float t = prevDist / (prevDist - dist);
+				return prevDepth + t * (depth - prevDepth);
+			}
+			return depth + dist;
+		}
+		prevDepth = depth;
+		prevDist = dist;
+		depth += dist;
+		if (depth > maxDist) return maxDist;
+	}
+	return maxDist;
 }
-return u_params.y;
-}
+
 vec3 getNormal(vec3 p) {
-float eps = u_params.z * 3.0;
-float d = sceneSDF(p);
-return normalize(vec3(
-sceneSDF(p + vec3(eps, 0, 0)) - d,
-sceneSDF(p + vec3(0, eps, 0)) - d,
-sceneSDF(p + vec3(0, 0, eps)) - d
-));
+	float eps = max(u_params.z * 3.0, 0.0005);
+	float d = sceneSDF(p);
+	return normalize(vec3(
+		sceneSDF(p + vec3(eps, 0, 0)) - d,
+		sceneSDF(p + vec3(0, eps, 0)) - d,
+		sceneSDF(p + vec3(0, 0, eps)) - d
+	));
 }
-float ambientOcclusion(vec3 p, vec3 n) {
-float ao = 0.0;
-float maxDist = 0.15;
-for (int i = 1; i <= 3; i++) {
-float dist = sceneSDF(p + n * (maxDist * float(i) / 3.0));
-ao += max(0.0, (maxDist * float(i) / 3.0 - dist));
-}
-return 1.0 - ao * 2.0 / 3.0;
-}
-float shadow(vec3 p, vec3 lightDir) {
-float d = rayMarch(p + lightDir * 0.1, lightDir, 10.0, u_params.z * 2.0);
-return d < 10.0 ? 0.4 : 1.0;
-}
-vec3 getGradientBackground(vec3 rd) {
-vec3 env = vec3(0.1, 0.15, 0.2);
-env += vec3(0.3, 0.2, 0.1) * (0.5 + 0.5 * sin(rd.x * 3.0));
-env += vec3(0.1, 0.2, 0.3) * (0.5 + 0.5 * cos(rd.y * 4.0));
-return env;
+
+vec3 getBlueBackground(vec3 rd) {
+	vec3 env = vec3(0.10, 0.15, 0.20);
+	env += vec3(0.30, 0.20, 0.10) * (0.5 + 0.5 * sin(rd.x * 3.0));
+	env += vec3(0.10, 0.20, 0.30) * (0.5 + 0.5 * cos(rd.y * 4.0));
+	return env;
 }
 vec3 getNebulaBackground(vec3 rd) {
-float n1 = sin(rd.x * 5.0 + rd.y * 3.0) * 0.5 + 0.5;
-float n2 = cos(rd.y * 4.0 + rd.z * 2.0) * 0.5 + 0.5;
-vec3 color = mix(vec3(0.1, 0.05, 0.2), vec3(0.3, 0.1, 0.4), n1);
-color = mix(color, vec3(0.1, 0.2, 0.3), n2);
-return color * 0.5;
+	float n1 = sin(rd.x * 5.0 + rd.y * 3.0) * 0.5 + 0.5;
+	float n2 = cos(rd.y * 4.0 + rd.z * 2.0) * 0.5 + 0.5;
+	vec3 color = mix(vec3(0.10, 0.05, 0.20), vec3(0.30, 0.10, 0.40), n1);
+	color = mix(color, vec3(0.10, 0.20, 0.30), n2);
+	return color * 0.5;
 }
-vec3 getSolidBackground(vec3 rd) {
-return vec3(0.05, 0.05, 0.08);
-}
+vec3 getSolidBackground(vec3 rd) { return vec3(0.05, 0.05, 0.08); }
 vec3 getRadialBackground(vec3 rd) {
-float dist = length(rd.xy);
-vec3 center = vec3(0.3, 0.2, 0.4);
-vec3 edge = vec3(0.05, 0.05, 0.1);
-return mix(center, edge, dist * 0.5);
+	float dist = length(rd.xy);
+	return mix(vec3(0.30, 0.20, 0.40), vec3(0.05, 0.05, 0.10), dist * 0.5);
 }
 vec3 getEnvironmentColor(vec3 rd) {
-if (u_background == 0) return getGradientBackground(rd);
-else if (u_background == 1) return getNebulaBackground(rd);
-else if (u_background == 2) return getSolidBackground(rd);
-else return getRadialBackground(rd);
-}
-vec3 calculateLighting(vec3 p, vec3 n, float ao) {
-vec3 ambient = u_ambientColor * u_ambientBrightness * ao;
-vec3 lightDir = normalize(vec3(1.0, 1.0, 0.4));
-float diff = max(dot(n, lightDir), 0.0);
-float shad = shadow(p, lightDir);
-vec3 direct = vec3(1.0, 0.9, 0.7) * diff * shad * ao;
-vec3 viewDir = normalize(u_cameraPos - p);
-float spec = pow(max(dot(n, normalize(lightDir + viewDir)), 0.0), 8.0) * 0.2;
-return ambient + direct + spec;
-}
-// Schlick Fresnel approximation [[24]][[26]]
-float fresnelSchlick(float cosTheta, float F0) {
-    return F0 + (1.0 - F0) * pow(1.0 - cosTheta, 5.0);
-}
-vec3 getRoughReflection(vec3 ro, vec3 n, vec3 rd, float roughness, int quality) {
-// FIX 1: Reliable tangent calculation for all normals
-vec3 up = abs(n.y) > 0.999 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-vec3 tangent = normalize(cross(n, up));
-vec3 bitangent = cross(n, tangent);
-
-float spread = roughness * 0.5;
-vec3 reflected = reflect(rd, n);
-vec3 result = vec3(0.0);
-
-// FIX 2: Increased maximum distance for reflections
-float maxDist = 60.0;
-
-int samples = max(1, quality);
-
-for (int i = 0; i < 8; i++) {
-if (i >= samples) break;
-
-float angle = float(i) * 2.0 * PI / float(samples);
-float r1 = hash(ro + vec3(float(i) * 13.7)) * 2.0 - 1.0;
-float r2 = hash(ro + vec3(float(i) * 27.3)) * 2.0 - 1.0;
-
-vec3 offset = tangent * cos(angle) * r1 * spread +
-bitangent * sin(angle) * r2 * spread;
-vec3 sampleDir = normalize(reflected + offset);
-
-float d = rayMarch(ro, sampleDir, maxDist, u_params.z);
-
-if (d < maxDist) {
-vec3 p = ro + sampleDir * d;
-vec3 sn = getNormal(p);
-float ao = ambientOcclusion(p, sn);
-result += calculateLighting(p, sn, ao) * vec3(0.9, 0.85, 0.8);
-} else {
-result += getEnvironmentColor(sampleDir);
-}
-}
-return result / float(samples);
-}
-vec3 traceWithReflections(vec3 ro, vec3 rd) {
-vec3 color = vec3(0.0);
-vec3 throughput = vec3(1.0);
-float totalDist = 0.0;
-for (int bounce = 0; bounce <= MAX_REFLECTIONS; bounce++) {
-float d = rayMarch(ro, rd, u_params.y - totalDist, u_params.z);
-if (d < u_params.y - totalDist) {
-vec3 p = ro + rd * d;
-vec3 n = getNormal(p);
-float ao = ambientOcclusion(p, n);
-vec3 localColor = calculateLighting(p, n, ao);
-vec3 materialColor = vec3(0.9, 0.85, 0.8);
-color += throughput * localColor * materialColor;
-if (bounce < MAX_REFLECTIONS && u_reflectionIntensity > 0.001) {
-// FIX 3: Fixed offset instead of u_params.z * 3.0
-vec3 reflectionRo = p + n * 0.05;
-vec3 reflectionColor = getRoughReflection(reflectionRo, n, rd, u_roughness, u_reflectionQuality);
-
-// NEW: Fresnel effect with coefficient [[6]][[24]]
-float fresnelFactor = 1.0;
-if (u_fresnelCoeff > 0.001) {
-    // Calculate angle between view direction and normal
-    vec3 viewDir = normalize(ro - p);
-    float cosTheta = max(dot(n, viewDir), 0.0);
-    // F0 = 0.04 for dielectrics (typical value) [[24]][[26]]
-    float fresnelValue = fresnelSchlick(cosTheta, 0.04);
-    // Smooth interpolation between no effect and full Fresnel
-    fresnelFactor = mix(1.0, fresnelValue, u_fresnelCoeff);
+	vec3 base;
+	if (u_background == 0) base = getBlueBackground(rd);
+	else if (u_background == 1) base = getNebulaBackground(rd);
+	else if (u_background == 2) base = getSolidBackground(rd);
+	else base = getRadialBackground(rd);
+	return base * u_envIntensity;
 }
 
-color += throughput * reflectionColor * u_reflectionIntensity * fresnelFactor * vec3(0.8, 0.9, 1.0);
-break;
-} else {
-break;
+float D_GGX(float NdotH, float a) {
+	float a2 = a * a;
+	float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
+	return a2 / (PI * d * d + 1e-7);
 }
-} else {
-color += throughput * getEnvironmentColor(rd);
-break;
+float G_SchlickGGX(float NdotX, float k) {
+	return NdotX / (NdotX * (1.0 - k) + k + 1e-7);
 }
+vec3 F_Schlick(vec3 F0, float cosTheta) {
+	return F0 + (1.0 - F0) * pow(1.0 - cosTheta, 5.0);
 }
-return color;
+vec3 evaluateBRDF(vec3 N, vec3 V, vec3 L, float metallic, float rough_direct) {
+	vec3 H = normalize(V + L);
+	float NdotV = max(dot(N, V), 0.05);
+	float NdotL = max(dot(N, L), 0.001);
+	float NdotH = max(dot(N, H), 0.0);
+	float VdotH = max(dot(V, H), 0.0);
+	vec3 F0 = materialF0();
+	vec3 F = F_Schlick(F0, VdotH);
+	vec3 kd = (1.0 - F) * (1.0 - metallic);
+	float a = rough_direct * rough_direct;
+	float D = D_GGX(NdotH, a);
+	float k = (rough_direct + 1.0) * (rough_direct + 1.0) / 8.0;
+	float G = G_SchlickGGX(NdotV, k) * G_SchlickGGX(NdotL, k);
+	vec3 spec = D * G * F / (4.0 * NdotV * NdotL + 1e-4);
+	spec = min(spec, vec3(8.0));
+	vec3 diff = kd * u_albedo / PI;
+	return (diff + spec) * NdotL;
 }
+
+float softShadow(vec3 ro, vec3 rd) {
+	float res = 1.0;
+	float t = 0.01;
+	float k = 1.0 / max(tan(u_sunAngularSize), 0.002);
+	for (int i = 0; i < 128; i++) {
+		float h = sceneSDF(ro + rd * t);
+		if (h < 0.0005) return 0.0;
+		res = min(res, k * h / t);
+		t += clamp(h, 0.005, 0.12);
+		if (t > 12.0) break;
+	}
+	return clamp(res, 0.0, 1.0);
+}
+
+vec3 sampleDiffuseIBL(vec3 p, vec3 n) {
+	vec3 up = abs(n.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+	vec3 t = normalize(cross(up, n));
+	vec3 b = cross(n, t);
+	vec3 result = vec3(0.0);
+	for (int i = 0; i < 8; i++) {
+		float fi = float(i);
+		float r = sqrt((fi + 0.5) / 8.0);
+		float phi = fi * GOLDEN_ANGLE;
+		vec3 d = r * (cos(phi) * t + sin(phi) * b) + sqrt(max(0.0, 1.0 - r * r)) * n;
+		result += getEnvironmentColor(d);
+	}
+	return result / 8.0;
+}
+
+vec3 shadeSecondary(vec3 p, vec3 n, vec3 V) {
+	float sunRough = max(ROUGHNESS, min(0.35, tan(u_sunAngularSize) * 4.0));
+	float ndotl = max(dot(n, SUN_DIR), 0.0);
+	float sh = ndotl > 0.0 ? softShadow(p + n * 0.02, SUN_DIR) : 0.0;
+	vec3 direct = evaluateBRDF(n, V, SUN_DIR, u_metallic, sunRough) * SUN_COLOR * u_sunIntensity * sh;
+	vec3 F0 = materialF0();
+	vec3 F = F_Schlick(F0, max(dot(n, V), 1e-4));
+	vec3 kd = (1.0 - F) * (1.0 - u_metallic);
+	vec3 diffIBL = getEnvironmentColor(n) * kd * u_albedo;
+	vec3 R = reflect(-V, n);
+	vec3 specIBL = getEnvironmentColor(R) * F;
+	return direct + diffIBL + specIBL;
+}
+
+vec3 computeSpecular(vec3 p, vec3 n, vec3 V) {
+	int samples = max(1, u_reflectionQuality);
+	vec3 up = abs(n.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+	vec3 t = normalize(cross(up, n));
+	vec3 b = cross(n, t);
+	vec3 refl = reflect(-V, n);
+	float coneAngle = ROUGHNESS * 0.8;
+
+	vec3 result = vec3(0.0);
+	int valid = 0;
+
+	for (int i = 0; i < 8; i++) {
+		if (i >= samples) break;
+		float fi = float(i);
+		float r = sqrt((fi + 0.5) / float(samples));
+		float phi = fi * GOLDEN_ANGLE;
+		vec3 offset = (cos(phi) * t + sin(phi) * b) * r * coneAngle;
+		vec3 d = normalize(refl + offset);
+		if (dot(d, n) <= 0.0) continue;
+
+		float hd = rayMarch(p + n * 0.05, d, u_params.y, u_params.z);
+		if (hd >= u_params.y) {
+			result += getEnvironmentColor(d);
+		} else {
+			vec3 pp = p + n * 0.05 + d * hd;
+			vec3 pn = getNormal(pp);
+			result += shadeSecondary(pp, pn, -d);
+		}
+		valid++;
+	}
+	if (valid == 0) return getEnvironmentColor(refl);
+	return result / float(valid);
+}
+
+vec3 shadePrimary(vec3 p, vec3 n, vec3 V) {
+	float sunRough = max(ROUGHNESS, min(0.35, tan(u_sunAngularSize) * 4.0));
+	float ndotl = max(dot(n, SUN_DIR), 0.0);
+	float sh = ndotl > 0.0 ? softShadow(p + n * 0.02, SUN_DIR) : 0.0;
+	vec3 direct = evaluateBRDF(n, V, SUN_DIR, u_metallic, sunRough) * SUN_COLOR * u_sunIntensity * sh;
+	vec3 F0 = materialF0();
+	vec3 F = F_Schlick(F0, max(dot(n, V), 1e-4));
+	vec3 kd = (1.0 - F) * (1.0 - u_metallic);
+	vec3 diffIBL = sampleDiffuseIBL(p, n) * kd * u_albedo;
+
+	vec3 specIBL = vec3(0.0);
+	if (u_reflectionsEnabled > 0.5) {
+		specIBL = computeSpecular(p, n, V) * F;
+	} else {
+		vec3 R = reflect(-V, n);
+		specIBL = getEnvironmentColor(R) * F;
+	}
+
+	return direct + diffIBL + specIBL;
+}
+
+vec3 acesToneMap(vec3 x) {
+	const float a = 2.51;
+	const float b = 0.03;
+	const float c = 2.43;
+	const float d = 0.59;
+	const float e = 0.14;
+	return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
 void main() {
-vec2 uv = (gl_FragCoord.xy / u_pixelRatio - 0.5 * u_resolution.xy) / u_resolution.xy;
-float aspect = u_resolution.x / u_resolution.y;
-vec3 cw = normalize(u_cameraTarget - u_cameraPos);
-vec3 cu = normalize(cross(cw, u_cameraUp));
-vec3 cv = normalize(cross(cu, cw));
-vec3 rayOrigin, rayDirection;
-if (u_orthographic > 0.5) {
-float orthoScale = tan(u_params.w * PI / 180.0 * 0.5) * 2.0;
-rayOrigin = u_cameraPos + uv.x * orthoScale * aspect * cu + uv.y * orthoScale * cv;
-rayDirection = cw;
-} else {
-float fovRad = u_params.w * PI / 180.0;
-float tanHalfFOV = tan(fovRad * 0.5);
-rayOrigin = u_cameraPos;
-rayDirection = normalize(uv.x * tanHalfFOV * aspect * cu + uv.y * tanHalfFOV * cv + cw);
-}
-vec3 color = traceWithReflections(rayOrigin, rayDirection);
-color = pow(color, vec3(1.0 / 2.2));
-gl_FragColor = vec4(color, 1.0);
+	vec2 uv = (gl_FragCoord.xy / u_pixelRatio - 0.5 * u_resolution.xy) / u_resolution.xy;
+	float aspect = u_resolution.x / u_resolution.y;
+	vec3 cw = normalize(u_cameraTarget - u_cameraPos);
+	vec3 cu = normalize(cross(cw, u_cameraUp));
+	vec3 cv = normalize(cross(cu, cw));
+	vec3 rayOrigin, rayDirection;
+	if (u_orthographic > 0.5) {
+		float orthoScale = tan(u_params.w * PI / 180.0 * 0.5) * 2.0;
+		rayOrigin = u_cameraPos + uv.x * orthoScale * aspect * cu + uv.y * orthoScale * cv;
+		rayDirection = cw;
+	} else {
+		float fovRad = u_params.w * PI / 180.0;
+		float tanHalfFOV = tan(fovRad * 0.5);
+		rayOrigin = u_cameraPos;
+		rayDirection = normalize(uv.x * tanHalfFOV * aspect * cu + uv.y * tanHalfFOV * cv + cw);
+	}
+	float d = rayMarch(rayOrigin, rayDirection, u_params.y, u_params.z);
+	vec3 color;
+	if (d >= u_params.y) {
+		color = getEnvironmentColor(rayDirection);
+	} else {
+		vec3 p = rayOrigin + rayDirection * d;
+		vec3 n = getNormal(p);
+		vec3 V = -rayDirection;
+		color = shadePrimary(p, n, V);
+	}
+	color = acesToneMap(color);
+	color = pow(color, vec3(1.0 / 2.2));
+	gl_FragColor = vec4(color, 1.0);
 }
 				`
 			});
-const geometry = new THREE.PlaneGeometry(2, 2);
-mesh = new THREE.Mesh(geometry, material);
-scene.add(mesh);
-config.onChange = (key, value) => {
-	if (!material) return;
-	const uniforms = material.uniforms;
-	switch (key) {
-	case 'ambientBrightness':
-		uniforms.u_ambientBrightness.value = value;
-		break;
-	case 'reflectionIntensity':
-		uniforms.u_reflectionIntensity.value = value;
-		break;
-	case 'roughness':
-		uniforms.u_roughness.value = value;
-		break;
-	case 'reflectionQuality':
-		uniforms.u_reflectionQuality.value = value;
-		break;
-	case 'iterations':
-		uniforms.u_iterations.value = value;
-		break;
-	case 'shape':
-		uniforms.u_shape.value = value;
-		break;
-	case 'background':
-		uniforms.u_background.value = value;
-		break;
-	case 'orthographic':
-		uniforms.u_orthographic.value = value ? 1.0 : 0.0;
-		break;
-// NEW: handle Fresnel slider change
-	case 'fresnelCoeff':
-		uniforms.u_fresnelCoeff.value = value;
-		break;
-	case 'steps':
-	case 'eps':
-	case 'fov':
-		uniforms.u_params.value.set(config.steps, 60.0, config.eps, config.fov);
-		break;
-	case '*':
-		uniforms.u_ambientBrightness.value = config.ambientBrightness;
-		uniforms.u_reflectionIntensity.value = config.reflectionIntensity;
-		uniforms.u_roughness.value = config.roughness;
-		uniforms.u_reflectionQuality.value = config.reflectionQuality;
-		uniforms.u_params.value.set(config.steps, 60.0, config.eps, config.fov);
-		uniforms.u_iterations.value = config.iterations;
-		uniforms.u_shape.value = config.shape;
-		uniforms.u_background.value = config.background;
-		uniforms.u_orthographic.value = config.orthographic ? 1.0 : 0.0;
-		uniforms.u_fresnelCoeff.value = config.fresnelCoeff;
-		break;
-	}
-};
-config.bindSliders();
-frameTimes = [];
-lastFpsUpdate = 0;
-config.onChange('*', null);
-window.addEventListener('resize', () => {
-	renderer.setSize(window.innerWidth, window.innerHeight);
-	material.uniforms.u_resolution.value.set(window.innerWidth, window.innerHeight);
-	material.uniforms.u_pixelRatio.value = renderer.getPixelRatio();
-	cameraState.updateDebug();
-	requestRender();
-});
-const touchState = {
-	active: false,
-	lastX: 0,
-	lastY: 0,
-	initialDistance: 0,
-	lastDistance: 0
-};
-function getTouchDistance(touches) {
-	if (touches.length < 2) return 0;
-	const dx = touches[0].clientX - touches[1].clientX;
-	const dy = touches[0].clientY - touches[1].clientY;
-	return Math.sqrt(dx * dx + dy * dy);
-}
-renderer.domElement.addEventListener('touchstart', (e) => {
-	e.preventDefault();
-	if (e.touches.length === 1) {
-		touchState.active = true;
-		touchState.lastX = e.touches[0].clientX;
-		touchState.lastY = e.touches[0].clientY;
-	} else if (e.touches.length === 2) {
-		touchState.initialDistance = getTouchDistance(e.touches);
-		touchState.lastDistance = touchState.initialDistance;
-	}
-	requestRender();
-});
-renderer.domElement.addEventListener('touchmove', (e) => {
-	e.preventDefault();
-	if (e.touches.length === 1 && touchState.active) {
-		const dx = (e.touches[0].clientX - touchState.lastX) * 0.005;
-		const dy = (e.touches[0].clientY - touchState.lastY) * 0.005;
-		cameraState.yaw -= dx;
-		cameraState.pitch += dy;
-		cameraState.pitch = Math.max(-1.4, Math.min(1.4, cameraState.pitch));
-		touchState.lastX = e.touches[0].clientX;
-		touchState.lastY = e.touches[0].clientY;
-		requestRender();
-	} else if (e.touches.length === 2) {
-		const currentDistance = getTouchDistance(e.touches);
-		if (touchState.lastDistance > 0) {
-			const delta = (currentDistance - touchState.lastDistance) * 0.005;
-			cameraState.distance *= (1.0 - delta);
-			cameraState.distance = Math.max(1.5, Math.min(20.0, cameraState.distance));
+			const geometry = new THREE.PlaneGeometry(2, 2);
+			mesh = new THREE.Mesh(geometry, material);
+			scene.add(mesh);
+
+			config.onChange = (key, value) => {
+				if (!material) return;
+				const uniforms = material.uniforms;
+				switch (key) {
+				case 'metallic': uniforms.u_metallic.value = value ? 1.0 : 0.0; break;
+				case 'ior': uniforms.u_ior.value = value; break;
+				case 'hue':
+				case 'saturation':
+				case 'brightness': {
+					const [r, g, b] = hsvToRgb(config.hue, config.saturation, config.brightness);
+					uniforms.u_albedo.value.set(r, g, b);
+					updateColorPreview(config);
+					break;
+				}
+				case 'sunIntensity': uniforms.u_sunIntensity.value = value; break;
+				case 'sunAngularSize': uniforms.u_sunAngularSize.value = value; break;
+				case 'envIntensity': uniforms.u_envIntensity.value = value; break;
+				case 'reflections': uniforms.u_reflectionsEnabled.value = value ? 1.0 : 0.0; break;
+				case 'reflectionQuality': uniforms.u_reflectionQuality.value = value; break;
+				case 'iterations': uniforms.u_iterations.value = value; break;
+				case 'shape': uniforms.u_shape.value = value; break;
+				case 'background': uniforms.u_background.value = value; break;
+				case 'orthographic': uniforms.u_orthographic.value = value ? 1.0 : 0.0; break;
+				case 'steps':
+				case 'eps':
+				case 'fov':
+					uniforms.u_params.value.set(config.steps, 60.0, config.eps, config.fov);
+					break;
+				case '*': {
+					uniforms.u_metallic.value = config.metallic ? 1.0 : 0.0;
+					uniforms.u_ior.value = config.ior;
+					const [r, g, b] = hsvToRgb(config.hue, config.saturation, config.brightness);
+					uniforms.u_albedo.value.set(r, g, b);
+					uniforms.u_sunIntensity.value = config.sunIntensity;
+					uniforms.u_sunAngularSize.value = config.sunAngularSize;
+					uniforms.u_envIntensity.value = config.envIntensity;
+					uniforms.u_reflectionsEnabled.value = config.reflections ? 1.0 : 0.0;
+					uniforms.u_reflectionQuality.value = config.reflectionQuality;
+					uniforms.u_params.value.set(config.steps, 60.0, config.eps, config.fov);
+					uniforms.u_iterations.value = config.iterations;
+					uniforms.u_shape.value = config.shape;
+					uniforms.u_background.value = config.background;
+					uniforms.u_orthographic.value = config.orthographic ? 1.0 : 0.0;
+					updateColorPreview(config);
+					break;
+				}
+				}
+			};
+			config.bindSliders();
+			frameTimes = [];
+			lastFpsUpdate = 0;
+			config.onChange('*', null);
+
+			document.getElementById('reset-sliders').addEventListener('click', () => {
+				debugToggle.checked = false;
+				debugCard.style.display = 'none';
+				showFpsToggle.checked = false;
+				statsCard.style.display = 'none';
+				showControlsToggle.checked = true;
+				controlsPanel.style.display = '';
+			});
+
+			// ---- Единая точка обновления размера/пиксельрейта ----
+			const getDesiredPixelRatio = () => window.devicePixelRatio || 1;
+
+			function updateRendererSize() {
+				const pr = getDesiredPixelRatio();
+				renderer.setPixelRatio(pr);
+				renderer.setSize(window.innerWidth, window.innerHeight);
+				material.uniforms.u_resolution.value.set(window.innerWidth, window.innerHeight);
+				material.uniforms.u_pixelRatio.value = pr;
+				cameraState.updateDebug();
+				requestRender();
+			}
+
+			// ---- Отслеживание смены devicePixelRatio (зум страницы) ----
+			let dprMediaQuery = null;
+
+			function handlePixelRatioChange() {
+				updateRendererSize();
+				watchPixelRatio(); // переподписаться на новое значение dppx
+			}
+
+			function watchPixelRatio() {
+				if (dprMediaQuery) {
+					if (dprMediaQuery.removeEventListener) {
+						dprMediaQuery.removeEventListener('change', handlePixelRatioChange);
+					} else if (dprMediaQuery.removeListener) {
+						dprMediaQuery.removeListener(handlePixelRatioChange);
+					}
+					dprMediaQuery = null;
+				}
+				if (!window.matchMedia) return;
+				dprMediaQuery = window.matchMedia(
+					`(resolution: ${window.devicePixelRatio || 1}dppx)`
+				);
+				if (dprMediaQuery.addEventListener) {
+					dprMediaQuery.addEventListener('change', handlePixelRatioChange);
+				} else if (dprMediaQuery.addListener) {
+					dprMediaQuery.addListener(handlePixelRatioChange);
+				}
+			}
+
+			window.addEventListener('resize', updateRendererSize);
+			window.addEventListener('orientationchange', updateRendererSize);
+
+			// если браузер поддерживает visualViewport — ловим и pinch-zoom страницы
+			if (window.visualViewport) {
+				window.visualViewport.addEventListener('resize', () => {
+					if (renderer.getPixelRatio() !== getDesiredPixelRatio()) {
+						updateRendererSize();
+					}
+				});
+			}
+
+			watchPixelRatio();
+
+			const touchState = { active: false, lastX: 0, lastY: 0, initialDistance: 0, lastDistance: 0 };
+			function getTouchDistance(touches) {
+				if (touches.length < 2) return 0;
+				const dx = touches[0].clientX - touches[1].clientX;
+				const dy = touches[0].clientY - touches[1].clientY;
+				return Math.sqrt(dx*dx + dy*dy);
+			}
+			renderer.domElement.addEventListener('touchstart', (e) => {
+				e.preventDefault();
+				if (e.touches.length === 1) {
+					touchState.active = true;
+					touchState.lastX = e.touches[0].clientX;
+					touchState.lastY = e.touches[0].clientY;
+				} else if (e.touches.length === 2) {
+					touchState.initialDistance = getTouchDistance(e.touches);
+					touchState.lastDistance = touchState.initialDistance;
+				}
+				requestRender();
+			});
+			renderer.domElement.addEventListener('touchmove', (e) => {
+				e.preventDefault();
+				if (e.touches.length === 1 && touchState.active) {
+					const dx = (e.touches[0].clientX - touchState.lastX) * 0.005;
+					const dy = (e.touches[0].clientY - touchState.lastY) * 0.005;
+					cameraState.yaw -= dx;
+					cameraState.pitch += dy;
+					cameraState.pitch = Math.max(-1.4, Math.min(1.4, cameraState.pitch));
+					touchState.lastX = e.touches[0].clientX;
+					touchState.lastY = e.touches[0].clientY;
+					cameraState.updateDebug();
+					requestRender();
+				} else if (e.touches.length === 2) {
+					const currentDistance = getTouchDistance(e.touches);
+					if (touchState.lastDistance > 0) {
+						const delta = (currentDistance - touchState.lastDistance) * 0.005;
+						cameraState.distance *= (1.0 - delta);
+						cameraState.distance = Math.max(1.5, Math.min(20.0, cameraState.distance));
+					}
+					touchState.lastDistance = currentDistance;
+					cameraState.updateDebug();
+					requestRender();
+				}
+			});
+			renderer.domElement.addEventListener('touchend', (e) => {
+				e.preventDefault();
+				if (e.touches.length === 0) {
+					touchState.active = false;
+					touchState.initialDistance = 0;
+					touchState.lastDistance = 0;
+				} else if (e.touches.length === 1) {
+					touchState.active = true;
+					touchState.lastX = e.touches[0].clientX;
+					touchState.lastY = e.touches[0].clientY;
+				}
+				requestRender();
+			});
+			renderer.domElement.addEventListener('touchcancel', () => {
+				touchState.active = false;
+				touchState.initialDistance = 0;
+				touchState.lastDistance = 0;
+			});
+
+			const mouseState = { left: false, lastX: 0, lastY: 0 };
+			renderer.domElement.addEventListener('mousedown', (e) => {
+				if (e.button === 0) {
+					mouseState.left = true;
+					mouseState.lastX = e.clientX;
+					mouseState.lastY = e.clientY;
+					requestRender();
+				}
+			});
+			renderer.domElement.addEventListener('mouseup', (e) => {
+				if (e.button === 0) {
+					mouseState.left = false;
+					requestRender();
+				}
+			});
+			renderer.domElement.addEventListener('mousemove', (e) => {
+				const dx = (e.clientX - mouseState.lastX) * 0.005;
+				const dy = (e.clientY - mouseState.lastY) * 0.005;
+				if (mouseState.left) {
+					cameraState.yaw -= dx;
+					cameraState.pitch += dy;
+					cameraState.pitch = Math.max(-1.4, Math.min(1.4, cameraState.pitch));
+					cameraState.updateDebug();
+					requestRender();
+				}
+				mouseState.lastX = e.clientX;
+				mouseState.lastY = e.clientY;
+			});
+			renderer.domElement.addEventListener('wheel', (e) => {
+				e.preventDefault();
+				const delta = Math.sign(e.deltaY) * -0.02;
+				cameraState.distance *= (1.0 + delta);
+				cameraState.distance = Math.max(1.5, Math.min(20.0, cameraState.distance));
+				cameraState.updateDebug();
+				requestRender();
+			});
+			renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+			window.addEventListener('keydown', (e) => {
+				if (e.code in keys) {
+					keys[e.code] = true;
+					e.preventDefault();
+					requestRender();
+					return;
+				}
+				if (e.code === 'KeyR') {
+					if (!e.repeat) {
+						cameraState.yaw = 0.8;
+						cameraState.pitch = 0.4;
+						cameraState.distance = 5.0;
+						cameraState.updateDebug();
+						requestRender();
+					}
+					e.preventDefault();
+				} else if (e.code === 'KeyP') {
+					if (!e.repeat) toggleSettingsPanel();
+					e.preventDefault();
+				} else if (e.code === 'Space') {
+					if (!e.repeat) {
+						cameraState.yaw = 0.8;
+						cameraState.pitch = 0.4;
+						cameraState.distance = 5.0;
+						cameraState.updateDebug();
+						requestRender();
+					}
+					e.preventDefault();
+				}
+			});
+			window.addEventListener('keyup', (e) => {
+				if (e.code in keys) {
+					keys[e.code] = false;
+					requestRender();
+				}
+			});
+
+			cameraState.updateDebug();
+			requestRender();
 		}
-		touchState.lastDistance = currentDistance;
-		cameraState.updateDebug();
-		requestRender();
-	}
-});
-renderer.domElement.addEventListener('touchend', (e) => {
-	e.preventDefault();
-	if (e.touches.length === 0) {
-		touchState.active = false;
-		touchState.initialDistance = 0;
-		touchState.lastDistance = 0;
-	} else if (e.touches.length === 1) {
-		touchState.active = true;
-		touchState.lastX = e.touches[0].clientX;
-		touchState.lastY = e.touches[0].clientY;
-	}
-	requestRender();
-});
-renderer.domElement.addEventListener('touchcancel', () => {
-	touchState.active = false;
-	touchState.initialDistance = 0;
-	touchState.lastDistance = 0;
-});
-const mouseState = {
-	left: false,
-	lastX: 0,
-	lastY: 0
-};
-renderer.domElement.addEventListener('mousedown', (e) => {
-	if (e.button === 0) {
-		mouseState.left = true;
-		mouseState.lastX = e.clientX;
-		mouseState.lastY = e.clientY;
-		requestRender();
-	}
-});
-renderer.domElement.addEventListener('mouseup', (e) => {
-	if (e.button === 0) {
-		mouseState.left = false;
-		requestRender();
-	}
-});
-renderer.domElement.addEventListener('mousemove', (e) => {
-	const dx = (e.clientX - mouseState.lastX) * 0.005;
-	const dy = (e.clientY - mouseState.lastY) * 0.005;
-	if (mouseState.left) {
-		cameraState.yaw -= dx;
-		cameraState.pitch += dy;
-		cameraState.pitch = Math.max(-1.4, Math.min(1.4, cameraState.pitch));
-		requestRender();
-	}
-	mouseState.lastX = e.clientX;
-	mouseState.lastY = e.clientY;
-});
-renderer.domElement.addEventListener('wheel', (e) => {
-	e.preventDefault();
-	const delta = Math.sign(e.deltaY) * -0.02;
-	cameraState.distance *= (1.0 + delta);
-	cameraState.distance = Math.max(1.5, Math.min(20.0, cameraState.distance));
-	cameraState.updateDebug();
-	requestRender();
-});
-renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
-const keys = {
-	KeyW: false,
-	KeyA: false,
-	KeyS: false,
-	KeyD: false,
-	KeyQ: false,
-	KeyE: false,
-	KeyP: false,
-	Space: false
-};
-window.addEventListener('keydown', (e) => {
-	if (e.code in keys) {
-		keys[e.code] = true;
-		e.preventDefault();
-		updateFromKeys(16);
-		requestRender();
-	}
-	if (e.code === 'KeyR') {
-		cameraState.target.set(0, 0, 0);
-		cameraState.distance = 5.0;
-		cameraState.yaw = 0.8;
-		cameraState.pitch = 0.4;
-		cameraState.updateDebug();
-		requestRender();
-	}
-});
-window.addEventListener('keyup', (e) => {
-	if (e.code in keys) {
-		keys[e.code] = false;
-		requestRender();
-	}
-});
-function updateFromKeys(dt) {
-	const speed = 0.0005 * dt;
-	const pos = cameraState.getPosition();
-	const forward = new THREE.Vector3().subVectors(cameraState.target, pos).normalize();
-	const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-	if (keys.KeyW) cameraState.target.addScaledVector(forward, speed);
-	if (keys.KeyS) cameraState.target.addScaledVector(forward, -speed);
-	if (keys.KeyA) cameraState.target.addScaledVector(right, -speed);
-	if (keys.KeyD) cameraState.target.addScaledVector(right, speed);
-	if (keys.KeyQ) cameraState.target.y += speed;
-	if (keys.KeyE) cameraState.target.y -= speed;
-	if (keys.KeyP) toggleSettingsPanel();
-	if (keys.Space) cameraState.target.set(0, 0, 0);
-	cameraState.updateDebug();
-}
-cameraState.updateDebug();
-requestRender();
-}
-init();
-</script>
+		init();
+	</script>
 </body>
 </html>
