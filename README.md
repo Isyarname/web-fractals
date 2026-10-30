@@ -6,7 +6,7 @@ A web application for interactively viewing 3D fractal structures in real time i
 
 - Multiple shapes
 - Switch between perspective and parallel projections
-- Recursive reflections with adjustable intensity, Fresnel coefficient, and roughness
+- Recursive reflections
 - Adaptive interface
 
 ## Launch
